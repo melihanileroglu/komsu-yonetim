@@ -33,7 +33,7 @@ function accountFor(unitRow,buildings,transactions){
  const override=LEGAL_OVERRIDES.includes(unitRow.legalStatus)?unitRow.legalStatus:'Otomatik';
  // A manual stage only applies while there is an unpaid debt.
  const legalStatus=override==='Otomatik'||statement.outstanding===0?statement.stage:override;
- return {...statement,unit:unitRow.unit,name:unitRow.name,building:building?.code||'',buildingName:building?.name||'',legalOverride:override,legalStatus};
+ return {...statement,unit:unitRow.unit,name:unitRow.name,note:unitRow.note||'',building:building?.code||'',buildingName:building?.name||'',legalOverride:override,legalStatus};
 }
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
 class BadRequest extends Error{}

@@ -68,6 +68,17 @@ Muhasebede borç veya tahsilat kaydederken ilgili dönemi (`YYYY-AA`) seçin. Bo
 
 Dönemi belirtilen tahsilat yalnızca o döneme uygulanır. Dönemi olmayan eski tahsilatlar en eski borçtan başlayarak dağıtılır. Artan tutar avans olarak ayrı gösterilir. Gecikme durumu yalnızca son ödeme tarihi girilmiş borçlar için hesaplanır. Makbuzlar yönetimin tahsilat kayıtlarından üretilir; banka dekontu yerine geçmez.
 
+## Demo
+
+Gerçek verilere dokunmadan denemek için:
+
+```sh
+npm run build
+npm run demo
+```
+
+Adres: http://127.0.0.1:3003 · Mac'te `Demo.command` dosyasına çift tıklamak da yeterlidir. Demo ayrı bir `data-demo/` veritabanında çalışır ve her açılışta baştan oluşturulur. İçinde 3 bina (A: 36, B: 32, C: 40 daire) ve son 12 ayın aidat, tahsilat ve gider kayıtları vardır. Binaların kuralları farklıdır (A: 15 gün tolerans, aylık %5 · B: 10 gün, günlük %0,15 · C: 30 gün, yıllık %48). Daireler düzenli ödeyen, geç ama tolerans içinde ödeyen, avans yatırmış, kısmi ödemiş, tolerans süresinde, ihtar ve icra takibi aşamasında olanlar olarak dağıtılmıştır. Bir daire elle “Takip dışı” (ödeme planı), bir daire elle “İcra takibi” yapılmıştır. Tüm demo hesaplarının şifresi `Demo-komsu-2026`; hesaplar açılışta terminalde listelenir (yönetici: `yonetici@komsu.local`, sakinler: `sakin.duzenli1@komsu.local`, `sakin.avans1@…`, `sakin.ihtar1@…`, `sakin.icra1@…`). Tüm kişiler ve tutarlar kurgusaldır.
+
 ## Gecikme faizi, tolerans ve icra takibi
 
 Kurallar **Binalar** ekranında, her bina için **Faiz ve tolerans** düğmesiyle ayarlanır:
