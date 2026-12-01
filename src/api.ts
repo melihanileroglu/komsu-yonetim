@@ -10,7 +10,7 @@ const store = {
   get: (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
   set: (k: string, v: string) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* storage unavailable */ } },
 };
-export const getServer = () => store.get('komsu.server');
+export const getServer = () => store.get('komsu.server') || __KOMSU_DEFAULT_SERVER__;
 export const setServer = (url: string) => store.set('komsu.server', url.trim().replace(/\/+$/, ''));
 const token = () => (isNativeApp() ? store.get('komsu.token') : '');
 

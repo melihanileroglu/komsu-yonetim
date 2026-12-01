@@ -1,0 +1,92 @@
+# Mobil uygulamayı bulutta derler; bilgisayarınıza hiçbir şey kurmanız gerekmez.
+# Uygulama, demo verileriyle kendi içinde çalışan sürümdür (sunucu gerekmez).
+# Çıktılar: Actions > ilgili çalıştırma > "Artifacts" bölümünden indirilir.
+name: Mobil uygulama
+
+on:
+  workflow_dispatch:
+    inputs:
+      ios:
+        description: "iOS simülatör sürümünü de derle (macOS dakikası harcar)"
+        type: boolean
+        default: false
+  push:
+    branches: [main, "claude/**"]
+    paths: ["src/**", "mobile/**", "server/core.mjs", "server/ledger.mjs", "scripts/demo-build.mjs", ".github/workflows/mobile.yml"]
+
+concurrency:
+  group: mobil-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - name: Uygulama içi demo sürümünü derle
+        run: KOMSU_DEMO=1 npm run build
+      - uses: actions/upload-artifact@v4
+        with: { name: web-demo, path: dist-demo, retention-days: 3 }
+
+  android:
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: web-demo, path: dist }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Android projesini oluştur
+        working-directory: mobile
+        run: |
+          npm install --no-audit --no-fund
+          npx cap add android
+          npx --yes @capacitor/assets@3 generate --android --assetPath resources --iconBackgroundColor '#1f3e8c' --splashBackgroundColor '#1f3e8c' || echo "simge üretilemedi, varsayılan simge kullanılıyor"
+          npx cap sync android
+      - name: APK derle
+        working-directory: mobile/android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Komsu-Android-APK
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+  ios:
+    needs: web
+    if: github.event_name == 'workflow_dispatch' && inputs.ios
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: web-demo, path: dist }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: iOS projesini oluştur
+        working-directory: mobile
+        run: |
+          npm install --no-audit --no-fund
+          # Capacitor CLI '--packagemanager SPM' seçeneğini küçük harfe çevirip kaçırıyor; CocoaPods gerekmesin diye düzeltiyoruz.
+          perl -pi -e "s/packageManager === 'SPM'\)/packageManager?.toUpperCase() === 'SPM')/" node_modules/@capacitor/cli/dist/index.js
+          npx cap add ios --packagemanager SPM
+          perl -pi -e "s/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/" ios/App/App.xcodeproj/project.pbxproj
+          for f in ios/App/App/Assets.xcassets/AppIcon.appiconset/*.png; do sips -s format png -z 1024 1024 resources/icon.png --out "$f"; done
+          npx cap sync ios
+      - name: Simülatör için derle
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          cd build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/Komsu-iOS-Simulator.zip" App.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Komsu-iOS-Simulator
+          path: Komsu-iOS-Simulator.zip
+          retention-days: 30

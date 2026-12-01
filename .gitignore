@@ -17,6 +17,8 @@ data/
 coverage/
 data-demo/
 dist-demo/
-# Mobil uygulama yerelde geliştiriliyor
-mobile/
+# Capacitor tarafından üretilen yerel klasörler
+mobile/node_modules/
+mobile/ios/
+mobile/android/
 Demo-Telefon.command

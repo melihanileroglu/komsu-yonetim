@@ -1,0 +1,17 @@
+{
+  "appId": "com.komsu.yonetim",
+  "appName": "Komşu",
+  "webDir": "../dist",
+  "backgroundColor": "#f3f5f9",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#f3f5f9"
+  }
+}
