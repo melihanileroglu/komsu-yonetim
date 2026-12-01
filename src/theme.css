@@ -1,0 +1,305 @@
+/* Komşu — "Kapı plakası" teması
+   İstanbul'daki emaye mavi kapı numarası plakalarından esinlenir: koyu emaye mavisi zemin, beyaz
+   ince iç çerçeve, net rakamlar. Daire ve bina kodları bu plakalarla gösterilir; geri kalan arayüz
+   sakin, düz yüzeyli ve soğuk tonlu tutulur. Bu dosya diğer stil dosyalarından sonra yüklenir. */
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,650;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap');
+
+:root{
+  --enamel:#1f3e8c;      /* plaka mavisi: kenar çubuğu, birincil eylem, plakalar */
+  --enamel-deep:#16306f;
+  --enamel-tint:#e8edf8; /* seçili / üzerine gelinen satırlar */
+  --paper:#f3f5f9;       /* sayfa zemini */
+  --surface:#ffffff;
+  --ink:#18213a;         /* metin */
+  --ink-2:#5b6478;       /* ikincil metin */
+  --ink-3:#8a93a6;       /* soluk metin */
+  --line:#dde2ec;
+  --line-soft:#eceff5;
+  --alarm:#c8372d;       /* icra, gecikmiş tutar */
+  --amber:#b77b0b;       /* ihtar */
+  --paid:#1c7f56;        /* ödendi */
+  --display:'Bricolage Grotesque','Instrument Sans',system-ui,sans-serif;
+  --text:'Instrument Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --r-panel:14px; --r-control:9px; --r-plate:7px;
+  font-family:var(--text);color:var(--ink);background:var(--paper);
+}
+body{background:var(--paper)}
+h1,h2,h3,.brand,.resident-brand{font-family:var(--display)}
+p{color:var(--ink-2)}
+small{color:var(--ink-3)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #8aa6ec;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Plaka: daire ve bina kodları */
+.plate{display:inline-flex;align-items:center;justify-content:center;min-width:46px;padding:3px 8px;border-radius:var(--r-plate);background:var(--enamel);color:#fff;font-family:var(--display);font-weight:650;font-size:13px;letter-spacing:.3px;line-height:1.35;box-shadow:inset 0 0 0 2px var(--enamel),inset 0 0 0 3px #ffffffb3;white-space:nowrap;font-variant-numeric:tabular-nums}
+.plate.small{min-width:40px;font-size:12px;padding:2px 7px}
+.plate.light{background:#fff;color:var(--enamel);box-shadow:inset 0 0 0 1.5px #ffffff,inset 0 0 0 3px var(--enamel)}
+
+/* ——— Kenar çubuğu (yönetici) ——— */
+.sidebar{background:var(--enamel);border-right:0;color:#dfe6f7;padding:0}
+.sidebar-scroll{scrollbar-color:#ffffff40 transparent}
+.sidebar-scroll::-webkit-scrollbar-track{background:transparent}.sidebar-scroll::-webkit-scrollbar-thumb{background:#ffffff40}
+.sidebar-bottom{background:var(--enamel-deep);border-top-color:#ffffff1f}
+.sidebar .brand{margin-bottom:26px}
+.brand>div{background:#fff;color:var(--enamel);border-radius:9px;box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 3.5px var(--enamel)}
+.brand b{color:#fff;font-weight:800;letter-spacing:-1px}
+.brand b span{color:#9fb6ee}
+.nav-label{color:#9fb3e6;letter-spacing:0;font-size:12px;font-weight:500;text-transform:lowercase;display:block}
+.nav-label::first-letter{text-transform:uppercase}
+nav{gap:2px}
+.sidebar nav button{color:#d6def3;padding:10px 12px;border-radius:8px;font-size:14px;font-weight:500}
+.sidebar nav button svg{opacity:.85}
+.sidebar nav button:hover{background:#ffffff14;color:#fff}
+.sidebar nav button.active{background:#fff;color:var(--enamel);font-weight:650}
+.sidebar nav button.active svg{opacity:1}
+.sidebar nav .count{background:#ffffff26;color:#fff;font-weight:600}
+.sidebar nav button.active .count{background:var(--enamel-tint);color:var(--enamel)}
+.admin-profile b{color:#fff}.admin-profile small{color:#a9bbe8}
+.sidebar .avatar.green{background:#ffffff26;color:#fff}
+.sidebar .logout-button{background:transparent;border:1px solid #ffffff33;color:#e6ecfa}
+.sidebar .logout-button:hover{background:#ffffff14}
+.admin-menu-scrim{background:#0c1838aa}
+
+/* Yerleşke seçici koyu zemin üzerinde */
+.site-switcher .site-card{background:#ffffff12;border:1px solid #ffffff2b;color:#fff;border-radius:11px}
+.site-switcher .site-card:hover{background:#ffffff1f;border-color:#ffffff47}
+.site-switcher .site-card small{color:#b4c4ec}
+.site-switcher .site-card>svg{color:#b4c4ec}
+.site-switcher .site-icon{background:#fff;color:var(--enamel);border-radius:7px}
+.site-menu{border-color:var(--line);border-radius:12px;box-shadow:0 18px 40px #0f1d4433}
+.site-menu b{color:var(--ink)}.site-menu small{color:var(--ink-3)}
+.site-menu button:hover,.site-menu button[aria-selected=true]{background:var(--enamel-tint)}
+.site-menu svg:last-child{color:var(--enamel)}
+
+/* ——— Üst çubuk ve sayfa başlığı ——— */
+header{background:var(--paper);border-bottom:1px solid var(--line);height:68px}
+.breadcrumb{color:var(--ink-3)}.breadcrumb b{color:var(--ink)}
+.today{color:var(--ink-2)}
+.avatar{background:var(--enamel-tint);color:var(--enamel)}
+main{padding-top:34px}
+.eyebrow{color:var(--ink-2);letter-spacing:0;font-size:13px;font-weight:500;margin-bottom:4px}
+.page-heading{align-items:flex-end;margin-bottom:28px;padding-bottom:22px;border-bottom:1px solid var(--line)}
+.page-heading h1{font-size:40px;font-weight:800;letter-spacing:-1.6px;line-height:1.1;color:var(--ink)}
+.page-heading p{font-size:14px;color:var(--ink-2);max-width:62ch}
+.title-dot{background:var(--alarm)}
+
+/* ——— Düğmeler ve form ——— */
+.primary{background:var(--enamel);border-color:var(--enamel);border-radius:var(--r-control);box-shadow:none;font-weight:600;padding:11px 18px}
+.primary:hover{background:var(--enamel-deep)}
+.secondary{border-color:var(--line);border-radius:var(--r-control);color:var(--ink);font-weight:500}
+.secondary:hover{background:var(--enamel-tint);border-color:#c8d3ec}
+.secondary.big{color:var(--ink)}
+.text-button{color:var(--enamel);font-weight:600}
+.danger-button{background:var(--alarm);border-color:var(--alarm);border-radius:var(--r-control)}
+.icon{color:var(--ink-2)}
+.row-edit{border-color:var(--line);border-radius:8px}
+label{color:var(--ink-2)}
+label input,label select,label textarea,.resident-filters select,.resident-filters input{border-color:var(--line);border-radius:var(--r-control);color:var(--ink)}
+label input:focus,label select:focus,label textarea:focus{border-color:var(--enamel)}
+.segmented{background:var(--paper);border-color:var(--line)}
+.segmented button{color:var(--ink-2)}
+.segmented button.selected{background:var(--enamel)}
+.field-section{color:var(--ink);border-top-color:var(--line-soft)}
+.interest-preview{background:var(--paper);border-color:#c9d3e8;color:var(--ink-2)}
+.building-checks{border-color:var(--line)}
+label.check input,.records input[type=checkbox],.modal input[type=checkbox],.resident-panel input[type=checkbox]{accent-color:var(--enamel)}
+
+/* ——— Panolar ve tablolar ——— */
+.panel,.resident-panel{border-color:var(--line);border-radius:var(--r-panel);box-shadow:none}
+.list-heading h3,.panel h3{font-family:var(--display);font-weight:650;color:var(--ink)}
+.pill{background:var(--paper);border-color:var(--line);color:var(--ink-2);font-size:11px;border-radius:20px;padding:3px 9px}
+.tabs{border-bottom-color:var(--line-soft)}
+.tabs button{color:var(--ink-2);font-size:13px}
+.tabs button.selected{color:var(--enamel);border-color:var(--enamel)}
+.tabs span{background:var(--paper);color:var(--ink-2)}
+.tabs .selected span{background:var(--enamel-tint);color:var(--enamel)}
+.search,.filter-select{border-color:var(--line);border-radius:var(--r-control);background:#fff}
+.search input{color:var(--ink);font-size:13px}
+.filter-select select{color:var(--ink);font-size:13px}
+.result-count{color:var(--ink-3);font-size:12px}
+th,.resident-table-wrap th{background:#f7f8fb;color:var(--ink-2);font-size:12px!important;font-weight:600;letter-spacing:0;border-color:var(--line-soft);text-transform:lowercase}
+th::first-letter{text-transform:uppercase}
+td,.resident-table-wrap td{border-bottom-color:var(--line-soft);color:var(--ink-2);font-size:13px;padding-block:16px}
+td b,.resident-table-wrap td b{color:var(--ink);font-weight:600}
+td small{color:var(--ink-3);font-size:12px;margin-top:4px}
+tbody tr:hover td{background:#f9fafc}
+tr.row-selected td{background:var(--enamel-tint)}
+.record-title{color:var(--ink);font-size:13px;font-weight:650}
+.record-title:hover{color:var(--enamel)}
+.category{background:var(--paper);border-color:var(--line);color:var(--ink-2);font-size:11px;border-radius:6px}
+.table-footer{color:var(--ink-3);font-size:12px}
+.table-footer b{background:var(--enamel-tint);color:var(--enamel)}
+.pager button{border-color:var(--line)}
+.debt{color:var(--alarm)!important}
+.bottom-note,footer{color:var(--ink-3);font-size:12px}
+footer{border-top-color:var(--line)}
+.empty{color:var(--ink-3)}
+.summary-row{border-bottom-color:var(--line-soft);color:var(--ink-2)}
+.summary-row b{color:var(--ink)}
+.muted-note,.form-note{color:var(--ink-3)}
+
+/* Rozetler: renk + nokta, metin her zaman okunur */
+.badge{font-size:11px;border-radius:20px;padding:4px 9px;font-weight:600}
+.badge.green,.stage-badge.success{background:#e4f3ec;color:var(--paid)}
+.badge.blue,.stage-badge.info{background:var(--enamel-tint);color:var(--enamel)}
+.badge.orange,.stage-badge.warning{background:#fbf1dc;color:var(--amber);border-color:transparent}
+.badge.neutral,.stage-badge.muted{background:#eef0f4;color:var(--ink-2)}
+.stage-badge{border-radius:20px;font-size:11px;padding:4px 9px}
+.stage-badge.danger{background:#fbe7e5;color:var(--alarm);border-color:transparent}
+.tone-success{background:#e4f3ec;color:var(--paid)}.tone-info{background:var(--enamel-tint);color:var(--enamel)}.tone-warning{background:#fbf1dc;color:var(--amber)}.tone-danger{background:#fbe7e5;color:var(--alarm)}.tone-muted{background:#eef0f4;color:var(--ink-2)}
+.role-pill{border-radius:20px}
+.role-pill.admin{background:var(--ink);color:#fff}.role-pill.manager{background:var(--enamel-tint);color:var(--enamel)}.role-pill.resident{background:#eef0f4;color:var(--ink-2)}
+
+/* Göstergeler: ayrı kartlar yerine tek şerit, aralarında çizgi */
+.stats{gap:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-panel);overflow:hidden;margin-bottom:24px}
+.stats .stat{border:0;border-radius:0;box-shadow:none;background:transparent;padding:20px 22px}
+.stats .stat+.stat{border-left:1px solid var(--line-soft)}
+.stat-top{color:var(--ink-2);font-size:13px}
+.stat-icon{border-radius:8px}
+.stat strong{font-family:var(--display);font-weight:800;font-size:36px;letter-spacing:-1.2px;color:var(--ink);font-variant-numeric:tabular-nums}
+.stat strong>span{font-family:var(--text);color:var(--ink-3);font-size:13px}
+.stat small{color:var(--ink-3);font-size:12px}
+.stage-stats .stat{background:transparent}
+.stage-stats .stat:hover{background:#f9fafc;border-color:var(--line-soft)}
+.stage-stats .stat.selected{background:var(--enamel-tint);box-shadow:inset 0 -3px 0 var(--enamel);border-color:var(--line-soft)}
+.supplier-stats .stat strong.money{font-size:26px}
+@media(max-width:800px){.stats .stat+.stat{border-left:0}.stats .stat:nth-child(even){border-left:1px solid var(--line-soft)}.stats .stat:nth-child(n+3){border-top:1px solid var(--line-soft)}}
+
+/* Emaye plaka kartları: kasa bakiyesi ve sakinin güncel borcu */
+.balance-card,.resident-balance{background:var(--enamel);border-radius:16px;box-shadow:inset 0 0 0 7px var(--enamel),inset 0 0 0 9px #ffffffb3;color:#fff}
+.balance-card>small,.balance-card p{color:#c9d5f3}
+.balance-card strong,.resident-balance>strong{font-family:var(--display);font-weight:800;letter-spacing:-1.5px;font-variant-numeric:tabular-nums}
+.resident-balance:after{display:none}
+.resident-card-top>span:first-child,.resident-balance>p,.resident-balance>small{color:#d3ddf5}
+.resident-unit-dark{border-color:#ffffff59;color:#fff;font-family:var(--display);font-weight:650}
+.resident-balance>button{background:#fff;color:var(--enamel);border-radius:var(--r-control)}
+.financial-grid .panel{border-radius:var(--r-panel)}
+
+/* Gecikme özet karoları */
+.overdue-tile{border-radius:11px;border:1px solid transparent}
+.overdue-tile b{font-family:var(--display);color:var(--ink)}
+.overdue-tile small{color:var(--ink-2)}
+
+/* Modal */
+.overlay{background:#101a3866;backdrop-filter:blur(3px)}
+.modal{border-radius:18px;box-shadow:0 30px 80px #0f1d4440}
+.modal-head h2{font-family:var(--display);font-weight:800;color:var(--ink)}
+.modal-head .eyebrow{font-size:13px}
+.account-summary div{background:var(--paper);border-color:var(--line-soft)}
+.account-summary b{font-family:var(--display);color:var(--ink)}
+.account-status{border-color:var(--line)}
+.receipt-list>div{border-bottom-color:var(--line-soft)}
+.receipt-icon{background:#e4f3ec;color:var(--paid)}
+.toast{background:var(--ink);border-radius:12px}
+.error{background:#fbe7e5;color:var(--alarm)}
+
+/* Harita */
+.map{background-color:#e9edf5;background-image:linear-gradient(#dde3ee 1px,transparent 1px),linear-gradient(90deg,#dde3ee 1px,transparent 1px)}
+.map-label{font-family:var(--text);color:var(--ink)}
+.map-marker.selected .map-label{background:var(--enamel)}
+.map-controls button{border-color:var(--line);color:var(--ink)}
+.map-card{border-color:var(--line)}
+.map-card h3{font-family:var(--display);font-weight:800}
+.map-card-stats span{background:var(--paper)}
+.map-card-stats b{color:var(--ink)}
+.located{color:var(--enamel)}
+
+/* Tedarikçi */
+.stars svg.on,.star-input button.on{color:#d39b00}
+
+/* ——— Sakin portalı ——— */
+.resident-app{background:var(--paper);color:var(--ink)}
+.resident-sidebar{background:var(--enamel);border-right:0;color:#dfe6f7}
+.resident-brand{color:#fff}
+.resident-brand>span:first-child{background:#fff;color:var(--enamel);border-radius:9px;box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 3.5px var(--enamel)}
+.resident-brand .brand-dot{color:#9fb6ee}
+.resident-building{background:#ffffff12;border-color:#ffffff2b}
+.resident-building b{color:#fff}.resident-building small{color:#b4c4ec}
+.resident-building-icon{background:#fff;color:var(--enamel)}
+.resident-nav-label{color:#9fb3e6;letter-spacing:0;font-size:12px;font-weight:500;text-transform:lowercase}
+.resident-nav-label::first-letter{text-transform:uppercase}
+.resident-sidebar nav button{color:#d6def3;padding:11px 12px}
+.resident-sidebar nav button:hover{background:#ffffff14;color:#fff}
+.resident-sidebar nav button.active{background:#fff;color:var(--enamel);font-weight:650}
+.resident-sidebar nav .count{background:#ffffff26;color:#fff}
+.resident-privacy{background:#ffffff0d;border-color:#ffffff24;color:#c9d5f3}
+.resident-privacy b{color:#fff}.resident-privacy p{color:#b4c4ec}
+.resident-sidebar-footer{background:var(--enamel-deep);border-top-color:#ffffff1f}
+.resident-person b{color:#fff}.resident-person small{color:#a9bbe8}
+.resident-sidebar .avatar.green{background:#ffffff26;color:#fff}
+.resident-sidebar .logout-button{background:transparent;border-color:#ffffff33;color:#e6ecfa}
+.resident-header{background:var(--paper);border-bottom-color:var(--line);height:68px}
+.resident-header-label{color:var(--ink-3);letter-spacing:0;font-size:13px;text-transform:lowercase;display:inline-block}
+.resident-header-label::first-letter{text-transform:uppercase}
+.resident-header b{color:var(--ink)}
+.resident-unit{background:var(--enamel);color:#fff;font-family:var(--display);font-weight:650;border-radius:var(--r-plate);box-shadow:inset 0 0 0 2px var(--enamel),inset 0 0 0 3px #ffffffb3}
+.resident-overline{color:var(--ink-2)!important;letter-spacing:0;font-size:13px!important;font-weight:500;text-transform:lowercase;display:block}
+.resident-overline::first-letter{text-transform:uppercase}
+.resident-page-heading{align-items:flex-end;padding-bottom:22px;border-bottom:1px solid var(--line)}
+.resident-page-heading h1{font-family:var(--display);font-size:40px;font-weight:800;letter-spacing:-1.6px;color:var(--ink);line-height:1.1}
+.resident-page-heading p:last-child{color:var(--ink-2)}
+.resident-date{color:var(--ink-2)}
+.resident-month-card,.resident-summary-grid>div{border-color:var(--line);border-radius:var(--r-panel)}
+.resident-month-card h2{font-family:var(--display);color:var(--ink)}
+.resident-month-amount{font-family:var(--display);color:var(--ink)}
+.resident-month-line{border-bottom-color:var(--line-soft);color:var(--ink-2)}
+.resident-month-line b{color:var(--ink)}
+.resident-status{font-family:var(--text);border-radius:20px;font-size:12px;font-weight:600}
+.resident-status.success{background:#e4f3ec;color:var(--paid)}
+.resident-status.danger{background:#fbe7e5;color:var(--alarm)}
+.resident-status.pending{background:#fbf1dc;color:var(--amber)}
+.resident-status.muted{background:#eef0f4;color:var(--ink-3)}
+.resident-tile-icon{background:var(--enamel-tint);color:var(--enamel)}
+.resident-summary-grid>div>span:last-child{color:var(--ink-2)}
+.resident-summary-grid b{font-family:var(--display);color:var(--ink)}
+.resident-panel h2{font-family:var(--display);font-weight:650;color:var(--ink)}
+.resident-panel-heading>button:not(.secondary){color:var(--enamel);font-weight:600}
+.resident-payment-row{border-bottom-color:var(--line-soft)}
+.resident-payment-row b{color:var(--ink)}
+.resident-payment-row strong,.resident-payment-detail summary strong,.resident-table-wrap td.resident-paid{color:var(--paid)}
+.resident-payment-row .resident-tile-icon,.resident-payment-detail .resident-tile-icon{background:#e4f3ec;color:var(--paid)}
+.resident-news-preview:not(:last-child){border-bottom-color:var(--line-soft)}
+.resident-news-preview>h3{color:var(--ink)}
+.resident-news-preview p,.resident-announcement p{color:var(--ink-2)}
+.resident-payment-note{background:var(--enamel-tint);border-color:#d3ddf2;border-radius:var(--r-panel)}
+.resident-payment-note p{color:var(--ink-2)}
+.resident-payment-note button{color:var(--enamel)}
+.resident-compact-summary{background:var(--surface);border-color:var(--line);border-radius:var(--r-panel)}
+.resident-compact-summary>div{color:var(--ink-2)}
+.resident-compact-summary>div+div{border-left:1px solid var(--line-soft);padding-left:24px}
+.resident-compact-summary b{font-family:var(--display);color:var(--ink)}
+.resident-payment-detail,.resident-request{border-top-color:var(--line-soft)}
+.resident-payment-breakdown{background:var(--paper)}
+.resident-payment-breakdown>div{color:var(--ink-2)}
+.resident-table-note{color:var(--ink-3)}
+.resident-footer{color:var(--ink-3);border-top-color:var(--line)}
+.resident-policy{background:var(--surface);border-color:var(--line);border-radius:var(--r-panel);color:var(--ink-2)}
+.resident-policy svg{color:var(--enamel)}
+.resident-days-late{color:var(--amber)}
+.meter-head strong{font-family:var(--display);color:var(--ink)}
+.meter-track{background:#e6eaf2}
+.chart-axis{fill:var(--ink-3)}
+.chart-legend{color:var(--ink-2)}
+.chart-tooltip{border-color:var(--line);box-shadow:0 10px 28px #0f1d4426}
+.chart-tooltip b{color:var(--ink)}
+.late-row{display:flex;align-items:center;gap:12px}
+.late-row small{margin-top:2px}
+.unit-link{display:inline-flex;align-items:center;gap:10px}
+.account-title{display:flex;align-items:center;gap:12px}
+.account-title .plate{font-size:16px;padding:4px 10px}
+
+/* Giriş ekranı: emaye zemin ve büyük kapı numarası plakası */
+.login{background:var(--paper)}
+.login-intro{background:var(--enamel);display:flex;flex-direction:column}
+.login-intro h1{font-size:50px;font-weight:800;letter-spacing:-2px;line-height:1.08;max-width:15ch;margin-top:72px}
+.login-intro p{color:#c9d5f3;max-width:44ch}
+.door-plate{margin-top:auto;margin-bottom:10px;align-self:flex-start;width:300px;padding:22px 26px 20px;border-radius:22px;background:var(--enamel-deep);box-shadow:inset 0 0 0 5px var(--enamel-deep),inset 0 0 0 8px #ffffffd9,0 30px 60px #0a163a59;color:#fff;text-align:center;transform:rotate(-2deg)}
+.door-plate span{display:block;font-family:var(--display);font-weight:650;font-size:20px;letter-spacing:.2px;border-bottom:2px solid #ffffffb3;padding-bottom:8px}
+.door-plate b{display:block;font-family:var(--display);font-weight:800;font-size:120px;line-height:1;letter-spacing:-4px;margin-top:8px}
+.door-plate small{display:block;color:#c9d5f3;font-size:13px;margin-top:6px}
+.login form h2{font-family:var(--display);font-weight:800;font-size:34px;color:var(--ink)}
+.login-role-buttons button{border-color:var(--line);color:var(--ink-2);border-radius:12px}
+.login-role-buttons button:hover{background:var(--enamel-tint)}
+.login-role-buttons button.selected{background:var(--enamel-tint);color:var(--enamel);border-color:var(--enamel);box-shadow:0 0 0 1px var(--enamel)}
+@media(max-width:800px){.door-plate{display:none}}
+input[type=checkbox]{accent-color:var(--enamel)!important}

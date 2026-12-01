@@ -2,6 +2,10 @@
 
 React 19, TypeScript, Vite ve Node.js HTTP API + SQLite ile hazırlanmış, Türkçe bir apartman/site yönetim uygulaması.
 
+## Tasarım
+
+Arayüz “kapı plakası” temasını kullanır: İstanbul'daki emaye mavi kapı numarası plakalarından esinlenen koyu mavi kenar çubuğu, daire ve bina kodları için plaka rozetleri, soğuk tonlu sade yüzeyler. Başlıklar Bricolage Grotesque, metinler Instrument Sans yazı tipiyle (Google Fonts) gösterilir; internet yoksa sistem yazı tipleri kullanılır. Tema `src/theme.css` dosyasındadır; renkler dosyanın başındaki değişkenlerden değiştirilebilir.
+
 ## Çalıştırma
 
 Node.js 22.13 veya daha yeni bir sürüm gerekir.

@@ -80,7 +80,7 @@ export function SitesPage({ data, isAdmin, onEdit, onOpen }: { data: Data; isAdm
     <section className="panel map-panel">
       <div className="map-layout"><MapView markers={markers} selected={selected} onSelect={setSelected} height={460} />
         {sel ? <aside className="map-card">
-          <span className="eyebrow">{sel.site.type === 'Apartman' ? 'APARTMAN' : 'SİTE'}{sel.site.district ? ' · ' + sel.site.district.toLocaleUpperCase('tr') : ''}</span>
+          <span className="eyebrow">{sel.site.type}{sel.site.district ? ', ' + sel.site.district : ''}</span>
           <h3>{sel.site.name}</h3>
           <p>{[sel.site.address, sel.site.district, sel.site.city].filter(Boolean).join(', ') || 'Adres girilmedi'}</p>
           <div className="map-card-stats"><span>Bina<b>{sel.stats.buildings}</b></span><span>Daire<b>{sel.stats.units}</b></span><span>Alacak<b className="debt">{currency(sel.stats.debt)}</b></span></div>
