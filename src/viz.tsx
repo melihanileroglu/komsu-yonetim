@@ -12,6 +12,7 @@ function useWidth<T extends HTMLElement>() {
   useEffect(() => { const el = ref.current; if (!el) return; const ro = new ResizeObserver(([e]) => setW(Math.max(260, e.contentRect.width))); ro.observe(el); return () => ro.disconnect(); }, []);
   return [ref, w] as const;
 }
+function niceStep(v: number) { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)); const m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; }
 function niceMax(v: number) { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)); const m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; }
 /** Monotone cubic curve through the points (no overshoot below zero). */
 function smooth(pts: [number, number][]) {
@@ -30,10 +31,11 @@ export type Series = { name: string; color: string; values: number[]; kind?: 'ar
 export function SmoothChart({ labels, series, height = 260, format = tl, extra }: { labels: string[]; series: Series[]; height?: number; format?: (n: number) => string; extra?: (i: number) => ReactNode }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
-  const pad = { l: 46, r: 14, t: 14, b: 28 }, w = width - pad.l - pad.r, h = height - pad.t - pad.b;
-  const max = niceMax(Math.max(1, ...series.flatMap(s => s.values)));
+  const pad = { l: 52, r: 26, t: 16, b: 28 }, w = width - pad.l - pad.r, h = height - pad.t - pad.b;
+  const top = Math.max(1, ...series.flatMap(s => s.values)) * 1.08;
+  const step = niceStep(top / 4), max = step * Math.ceil(top / step);
   const x = (i: number) => pad.l + (labels.length < 2 ? w / 2 : i * w / (labels.length - 1)), y = (v: number) => pad.t + h - v / max * h;
-  const ticks = [0, .25, .5, .75, 1].map(t => t * max);
+  const ticks = Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step);
   const id = useMemo(() => 'g' + Math.random().toString(36).slice(2, 7), []);
   return <div className="viz-chart" ref={ref}>
     <div className="viz-legend">{series.map(s => <span key={s.name}><i style={{ background: s.color, borderRadius: s.kind === 'area' ? 3 : 8, height: s.kind === 'area' ? 10 : 3 }} />{s.name}</span>)}</div>
@@ -41,7 +43,7 @@ export function SmoothChart({ labels, series, height = 260, format = tl, extra }
       onMouseMove={e => { const r = (e.currentTarget as SVGElement).getBoundingClientRect(); const i = Math.round((e.clientX - r.left - pad.l) / (w / Math.max(1, labels.length - 1))); setHover(Math.max(0, Math.min(labels.length - 1, i))); }}>
       <defs>{series.map((s, k) => <linearGradient key={k} id={id + k} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={s.color} stopOpacity=".34" /><stop offset="1" stopColor={s.color} stopOpacity=".03" /></linearGradient>)}</defs>
       {ticks.map(t => <g key={t}><line x1={pad.l} x2={pad.l + w} y1={y(t)} y2={y(t)} className="viz-grid" /><text x={pad.l - 8} y={y(t) + 4} textAnchor="end" className="viz-axis">{compact(t)}</text></g>)}
-      {labels.map((l, i) => (labels.length <= 12 || i % 2 === 0) && <text key={i} x={x(i)} y={height - 8} textAnchor="middle" className="viz-axis">{l}</text>)}
+      {labels.map((l, i) => (w / labels.length > 34 || i % 2 === 0) && <text key={i} x={x(i)} y={height - 8} textAnchor={i === labels.length - 1 && labels.length > 1 ? "end" : "middle"} dx={i === labels.length - 1 && labels.length > 1 ? 10 : 0} className="viz-axis">{l}</text>)}
       {series.map((s, k) => { const pts = s.values.map((v, i) => [x(i), y(v)] as [number, number]); const line = smooth(pts);
         return <g key={s.name}>{s.kind === 'area' && <path d={`${line} L${x(s.values.length - 1)},${y(0)} L${x(0)},${y(0)} Z`} fill={`url(#${id + k})`} />}
           <path d={line} fill="none" stroke={s.color} strokeWidth={s.kind === 'area' ? 1.5 : 2.25} strokeDasharray={s.dashed ? '5 5' : undefined} strokeLinecap="round" />
