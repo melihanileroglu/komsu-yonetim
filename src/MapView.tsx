@@ -1,4 +1,4 @@
-// Dependency-free slippy map (Web Mercator) on CARTO Positron / OpenStreetMap raster tiles.
+// Dependency-free slippy map (Web Mercator) on OpenStreetMap raster tiles (açık kaynak, anahtar gerektirmez).
 // Supports drag to pan, wheel and buttons to zoom, markers with labels and click-to-pick.
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { Minus, Plus, LocateFixed } from 'lucide-react';
@@ -69,7 +69,7 @@ export function MapView({ markers, selected, onSelect, onPick, height = 420, chi
       for (let ty = Math.floor(top / TILE); ty <= Math.floor((top + size.h) / TILE); ty++) {
         if (ty < 0 || ty >= n) continue;
         const wx = ((tx % n) + n) % n;
-        out.push({ key: `${v.z}/${tx}/${ty}`, x: tx * TILE - left, y: ty * TILE - top, url: `https://${'abcd'[(wx + ty) % 4]}.basemaps.cartocdn.com/light_all/${v.z}/${wx}/${ty}.png` });
+        out.push({ key: `${v.z}/${tx}/${ty}`, x: tx * TILE - left, y: ty * TILE - top, url: `https://tile.openstreetmap.org/${v.z}/${wx}/${ty}.png` });
       }
     }
     return out;
@@ -98,12 +98,12 @@ export function MapView({ markers, selected, onSelect, onPick, height = 420, chi
 
   return <div className={'map' + (onPick ? ' picking' : '')} style={{ height }} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up}
 >
-    <div className="map-tiles" aria-hidden="true">{tiles.map(t => <img key={t.key} src={t.url} alt="" draggable={false} style={{ left: t.x, top: t.y }} onError={e => { const img = e.target as HTMLImageElement; if (!img.dataset.fallback) { img.dataset.fallback = '1'; img.src = `https://tile.openstreetmap.org/${t.key.split('/')[0]}/${t.url.split('/').slice(-2).join('/')}`; } else img.style.visibility = 'hidden'; }} />)}</div>
+    <div className="map-tiles" aria-hidden="true">{tiles.map(t => <img key={t.key} src={t.url} alt="" draggable={false} referrerPolicy="strict-origin-when-cross-origin" style={{ left: t.x, top: t.y }} onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }} />)}</div>
     {markers.map(m => { const p = project(m.lat, m.lng, v.z); return <button type="button" key={m.id} className={'map-marker tone-' + (m.tone || 'success') + (selected === m.id ? ' selected' : '')} style={{ left: p.x - left, top: p.y - top }} onClick={() => onSelect?.(m.id)} title={m.label}>
       <span className="pin" /><span className="map-label">{m.label}{m.badge && <em>{m.badge}</em>}</span></button>; })}
     <div className="map-controls"><button type="button" aria-label="Yakınlaştır" onClick={() => zoomAt(1)}><Plus size={16} /></button><button type="button" aria-label="Uzaklaştır" onClick={() => zoomAt(-1)}><Minus size={16} /></button><button type="button" aria-label="Tümünü göster" onClick={() => setView(fit(markers, size.w, size.h))}><LocateFixed size={16} /></button></div>
     {pickHint && <div className="map-hint">{pickHint}</div>}
     {children}
-    <div className="map-attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> katkıda bulunanlar · © <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a></div>
+    <div className="map-attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> katkıda bulunanlar</div>
   </div>;
 }

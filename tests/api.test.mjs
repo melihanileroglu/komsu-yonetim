@@ -199,3 +199,17 @@ test('Bina gündemi: paylaşılan talep, oy ve sakin grafik verisi',async()=>{
  r=await call('requests/'+item.id+'/vote','POST');assert.equal((await r.json()).votes,0);
  r=await call('requests/'+item.id+'/vote','POST');assert.equal((await r.json()).voted,true);
 });
+test('Komşular arası mesajlaşma ve rehberde görünme ayarı',async()=>{
+ cookie='';let r=await call('login','POST',{email:'sakin@example.com',password:'Sakin-password-1928'});cookie=r.headers.get('set-cookie').split(';')[0];
+ let s=await(await call('state')).json();const zehra=s.contacts.find(c=>c.name.startsWith('Zehra'));assert.ok(zehra);assert.equal(zehra.unit,'A-31');
+ assert.equal((await call('messages','POST',{to:zehra.id,body:'Merhaba, asansör sizde de duruyor mu?'})).status,200);
+ assert.equal((await call('messages','POST',{to:99999,body:'x'})).status,403);
+ assert.equal((await call('messages','POST',{to:zehra.id,body:''})).status,400);
+ const me=s.user.id;cookie='';
+ r=await call('login','POST',{email:'05321112233',password:'zehra-sifre-1'});let j=await r.json();r=await call('verify','POST',{challenge:j.challenge,code:j.devCode});cookie=r.headers.get('set-cookie').split(';')[0];
+ s=await(await call('state')).json();const m=s.messages.find(x=>x.from===me);assert.ok(m);assert.equal(m.read,0);
+ await call('messages/read','POST',{peer:me});s=await(await call('state')).json();assert.equal(s.messages.find(x=>x.from===me).read,1);
+ assert.equal((await call('profile','POST',{listed:false})).status,200);
+ cookie='';r=await call('login','POST',{email:'sakin@example.com',password:'Sakin-password-1928'});cookie=r.headers.get('set-cookie').split(';')[0];
+ s=await(await call('state')).json();assert.ok(!s.contacts.some(c=>c.unit==='A-31'&&!c.inactive));
+});

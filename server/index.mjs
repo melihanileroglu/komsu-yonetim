@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { normalizePolicy, INTEREST_PERIODS } from './ledger.mjs';
-import { today, buildingCodeOf, SITE_TYPES, SUPPLIER_CATEGORIES, LEGAL_OVERRIDES, ROLES, context, userBuildings, buildState } from './core.mjs';
+import { today, buildingCodeOf, SITE_TYPES, SUPPLIER_CATEGORIES, LEGAL_OVERRIDES, ROLES, context, userBuildings, buildState, contactsFor, MESSAGE_MAX } from './core.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import { normalizePhone, formatPhone, maskPhone, validateImport, importedUnit, otpCode, otpMessage, OTP_TTL_MS, OTP_MAX_ATTEMPTS } from './people.mjs';
 import { smsMode, sendSms } from './sms.mjs';
@@ -13,6 +13,8 @@ const db=new DatabaseSync(path.join(process.env.DATA_DIR||path.join(root,'data')
 db.exec(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,hash TEXT,salt TEXT,name TEXT,role TEXT,unit TEXT); CREATE TABLE IF NOT EXISTS records(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER,expires INTEGER); CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT); INSERT OR IGNORE INTO settings VALUES('siteName','Güneş Sitesi');`);
 if(!db.prepare('PRAGMA table_info(users)').all().some(c=>c.name==='buildings'))db.exec('ALTER TABLE users ADD COLUMN buildings TEXT');
 if(!db.prepare('PRAGMA table_info(users)').all().some(c=>c.name==='phone'))db.exec('ALTER TABLE users ADD COLUMN phone TEXT');
+if(!db.prepare('PRAGMA table_info(users)').all().some(c=>c.name==='listed'))db.exec('ALTER TABLE users ADD COLUMN listed INTEGER DEFAULT 1');
+db.exec('CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,from_id INTEGER NOT NULL,to_id INTEGER NOT NULL,body TEXT NOT NULL,created INTEGER NOT NULL,read INTEGER DEFAULT 0); CREATE INDEX IF NOT EXISTS messages_to ON messages(to_id); CREATE INDEX IF NOT EXISTS messages_from ON messages(from_id);');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_phone ON users(phone) WHERE phone IS NOT NULL; CREATE TABLE IF NOT EXISTS otps(id TEXT PRIMARY KEY,purpose TEXT,user_id INTEGER,phone TEXT,code_hash TEXT,payload TEXT,expires INTEGER,attempts INTEGER,created INTEGER)');
 const hashPassword=(pass,salt)=>scryptSync(pass,salt,64).toString('hex');
 if(!db.prepare('SELECT id FROM users LIMIT 1').get()){
@@ -84,19 +86,22 @@ export const server=http.createServer(async(req,res)=>{try{
  const token=appOrigin?bearer:(bearer||(req.headers.cookie||'').match(/(?:^|; )session=([^;]+)/)?.[1]);
  const user=token?db.prepare('SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE token=? AND expires>?').get(token,Date.now()):null;
  if(PUBLIC_API.includes(url.pathname)&&req.method==='POST'){
- const key=req.socket.remoteAddress;const a=attempts.get(key)||{n:0,time:Date.now()};if(Date.now()-a.time>600000){a.n=0;a.time=Date.now();}if(++a.n>30)return json(res,429,{error:'Çok fazla deneme. 10 dakika sonra tekrar deneyin.'});attempts.set(key,a);
+ const key=req.socket.remoteAddress;const a=attempts.get(key)||{n:0,time:Date.now()};if(Date.now()-a.time>600000){a.n=0;a.time=Date.now();}if(a.n>=30)return json(res,429,{error:'Çok fazla deneme. 10 dakika sonra tekrar deneyin.'});attempts.set(key,a);
+ // Yalnızca başarısız girişler ve kod gönderimleri sayılır.
+ const strike=()=>{a.n++;};
  const b=await body(req);
  if(url.pathname==='/api/login'){
  // Giriş: e-posta veya cep telefonu + şifre. Telefonu kayıtlı hesaplara SMS ile ikinci adım kodu gönderilir.
  const id=String(b.email||b.identifier||'').trim();const phone=normalizePhone(id);
  const u=id.includes('@')?db.prepare('SELECT * FROM users WHERE email=?').get(id.toLowerCase()):phone?db.prepare('SELECT * FROM users WHERE phone=?').get(phone):null;
- if(!u||!timingSafeEqual(scryptSync(String(b.password||''),u.salt,64),Buffer.from(u.hash,'hex')))return json(res,401,{error:'Giriş bilgileri hatalı'});
+ if(!u||!timingSafeEqual(scryptSync(String(b.password||''),u.salt,64),Buffer.from(u.hash,'hex'))){strike();return json(res,401,{error:'Giriş bilgileri hatalı'});}
  // "Yönetici girişi" (role=admin) serves both the general admin and building managers.
  if(b.role!==undefined&&(b.role==='admin'?u.role==='resident':b.role!==u.role))return json(res,403,{error:u.role==='resident'?'Bu hesap bir sakin hesabıdır. Sakin girişini seçin.':'Bu hesap bir yönetici hesabıdır. Yönetici girişini seçin.'});
  if(u.phone&&smsMode()!=='off')return json(res,200,await challenge('login',u.phone,{userId:u.id,client:b.client}));
  return startSession(res,u,b.client);
  }
  if(url.pathname==='/api/register'){
+ strike();
  // Hesap açma: ad, soyad, cep telefonu ve şifre. Telefon SMS koduyla doğrulanınca hesap açılır.
  if(smsMode()==='off')return json(res,503,{error:'SMS doğrulaması bu sunucuda henüz açılmadı. Hesabınızı yöneticiniz açabilir.'});
  const first=String(b.firstName||'').trim(),last=String(b.lastName||'').trim(),phone=normalizePhone(b.phone);
@@ -116,7 +121,7 @@ export const server=http.createServer(async(req,res)=>{try{
  db.prepare('DELETE FROM otps WHERE id=?').run(o.id);return json(res,200,await challenge(o.purpose,o.phone,JSON.parse(o.payload)));
  }
  const ok=/^\d{6}$/.test(String(b.code||''))&&timingSafeEqual(createHash('sha256').update(o.id+String(b.code)).digest(),Buffer.from(o.code_hash,'hex'));
- if(!ok){const n=o.attempts+1;if(n>=OTP_MAX_ATTEMPTS){db.prepare('DELETE FROM otps WHERE id=?').run(o.id);return json(res,400,{error:'Çok fazla hatalı kod. Baştan başlayın.'});}db.prepare('UPDATE otps SET attempts=? WHERE id=?').run(n,o.id);return json(res,400,{error:`Kod hatalı. ${OTP_MAX_ATTEMPTS-n} deneme hakkınız kaldı.`});}
+ if(!ok){strike();const n=o.attempts+1;if(n>=OTP_MAX_ATTEMPTS){db.prepare('DELETE FROM otps WHERE id=?').run(o.id);return json(res,400,{error:'Çok fazla hatalı kod. Baştan başlayın.'});}db.prepare('UPDATE otps SET attempts=? WHERE id=?').run(n,o.id);return json(res,400,{error:`Kod hatalı. ${OTP_MAX_ATTEMPTS-n} deneme hakkınız kaldı.`});}
  db.prepare('DELETE FROM otps WHERE id=?').run(o.id);
  const p=JSON.parse(o.payload);
  if(o.purpose==='login'){const u=db.prepare('SELECT * FROM users WHERE id=?').get(p.userId);if(!u)return json(res,400,{error:'Hesap bulunamadı'});return startSession(res,u,p.client);}
@@ -132,8 +137,13 @@ export const server=http.createServer(async(req,res)=>{try{
  if(url.pathname==='/api/logout'){db.prepare('DELETE FROM sessions WHERE token=?').run(token);res.setHeader('Set-Cookie','session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');return json(res,200,{ok:true});}
  const ctx=context(user,{sites:list('sites'),buildings:list('buildings'),units:list('units')});
  if(url.pathname==='/api/state'){
- const data={siteName:db.prepare("SELECT value FROM settings WHERE key='siteName'").get().value,users:db.prepare('SELECT id,email,name,role,unit,buildings,phone FROM users').all(),transactions:list('transactions'),...Object.fromEntries(kinds.filter(k=>k!=='transactions').map(k=>[k,list(k)]))};
- return json(res,200,buildState(user,data));
+ const data={siteName:db.prepare("SELECT value FROM settings WHERE key='siteName'").get().value,users:db.prepare('SELECT id,email,name,role,unit,buildings,phone,listed FROM users').all(),transactions:list('transactions'),...Object.fromEntries(kinds.filter(k=>k!=='transactions').map(k=>[k,list(k)]))};
+ const contacts=contactsFor(user,data.users,ctx);
+ const messages=db.prepare('SELECT id,from_id AS "from",to_id AS "to",body,created AS at,read FROM messages WHERE from_id=? OR to_id=? ORDER BY id DESC LIMIT 400').all(user.id,user.id).reverse();
+ const known=new Set(contacts.map(c=>c.id));
+ // Eski bir konuşmanın karşı tarafı artık listede değilse adı yine de görünsün (yalnızca ad).
+ for(const m of messages){const other=m.from===user.id?m.to:m.from;if(!known.has(other)){const u=data.users.find(x=>x.id===other);if(u){contacts.push({id:u.id,name:u.name,role:u.role,unit:'',building:'',inactive:true});known.add(other);}}}
+ return json(res,200,{...buildState(user,data),contacts,messages,profile:{listed:user.listed!==0}});
  }
  if(url.pathname==='/api/password'&&req.method==='POST'){
  const b=await body(req);
@@ -152,6 +162,18 @@ export const server=http.createServer(async(req,res)=>{try{
  const votes=new Set(row.votes||[]);votes.has(user.id)?votes.delete(user.id):votes.add(user.id);
  db.prepare('UPDATE records SET data=? WHERE id=?').run(JSON.stringify({...row,votes:[...votes]}),Number(voteMatch[1]));return json(res,200,{ok:true,votes:votes.size,voted:votes.has(user.id)});
  }
+ // Mesajlaşma: yalnızca kişinin iletişim listesindekilere.
+ if(url.pathname==='/api/messages'&&req.method==='POST'){
+ const b=await body(req);const text=String(b.body||'').trim();const to=Number(b.to);
+ if(!text||text.length>MESSAGE_MAX)return json(res,400,{error:'Mesaj 1-1000 karakter olmalı'});
+ const users=db.prepare('SELECT id,name,role,unit,buildings,listed FROM users').all();
+ if(!contactsFor(user,users,ctx).some(c=>c.id===to))return json(res,403,{error:'Bu kişiye mesaj gönderemezsiniz'});
+ const now=Date.now();const recent=db.prepare('SELECT COUNT(*) n FROM messages WHERE from_id=? AND created>?').get(user.id,now-60000).n;
+ if(recent>=20)return json(res,429,{error:'Çok hızlı mesaj gönderiyorsunuz. Bir dakika sonra tekrar deneyin.'});
+ const info=db.prepare('INSERT INTO messages(from_id,to_id,body,created) VALUES(?,?,?,?)').run(user.id,to,text,now);return json(res,200,{ok:true,id:Number(info.lastInsertRowid)});
+ }
+ if(url.pathname==='/api/messages/read'&&req.method==='POST'){const b=await body(req);db.prepare('UPDATE messages SET read=1 WHERE to_id=? AND from_id=?').run(user.id,Number(b.peer));return json(res,200,{ok:true});}
+ if(url.pathname==='/api/profile'&&req.method==='POST'){const b=await body(req);db.prepare('UPDATE users SET listed=? WHERE id=?').run(b.listed?1:0,user.id);return json(res,200,{ok:true});}
  if(user.role==='resident'&&!(url.pathname==='/api/requests'&&req.method==='POST'))return json(res,403,{error:'Bu işlem için yönetici yetkisi gerekiyor'});
  const adminOnly=()=>json(res,403,{error:'Bu işlem yalnızca genel yönetici tarafından yapılabilir'});
  const outOfScope=()=>json(res,403,{error:'Bu kayıt yönettiğiniz binalara ait değil'});

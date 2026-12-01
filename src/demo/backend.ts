@@ -1,16 +1,17 @@
 // In-browser demo backend for the static (GitHub Pages) build. It answers the same API as the Node
 // server, using the same rules (server/core.mjs, server/ledger.mjs) and the same fictional demo data
 // (scripts/demo-build.mjs). Changes are kept only in this browser (localStorage).
-import { buildState, context, buildingCodeOf, SITE_TYPES, SUPPLIER_CATEGORIES, LEGAL_OVERRIDES, today } from '../../server/core.mjs';
+import { buildState, contactsFor, MESSAGE_MAX, context, buildingCodeOf, SITE_TYPES, SUPPLIER_CATEGORIES, LEGAL_OVERRIDES, today } from '../../server/core.mjs';
 import { normalizePolicy, INTEREST_PERIODS } from '../../server/ledger.mjs';
 import { buildDemo, demoUsers, DEMO_PASSWORD } from '../../scripts/demo-build.mjs';
 import { normalizePhone, maskPhone, validateImport, importedUnit, otpCode, OTP_TTL_MS, OTP_MAX_ATTEMPTS } from '../../server/people.mjs';
 
 type Row = { id: number; [key: string]: any };
-type User = { id: number; email: string; name: string; role: string; unit: string; buildings: string; password: string; phone?: string; label?: string; note?: string };
+type User = { id: number; email: string; name: string; role: string; unit: string; buildings: string; password: string; phone?: string; listed?: boolean; label?: string; note?: string };
 type Otp = { id: string; purpose: string; phone: string; code: string; payload: any; expires: number; attempts: number; created: number };
-type Db = { v: number; siteName: string; nextId: number; records: Record<string, Row[]>; users: User[]; otps?: Otp[] };
-const KEY = 'komsu.demo.v2', SESSION = 'komsu.demo.session';
+type Msg = { id: number; from: number; to: number; body: string; at: number; read: number };
+type Db = { v: number; siteName: string; nextId: number; records: Record<string, Row[]>; users: User[]; otps?: Otp[]; messages?: Msg[] };
+const KEY = 'komsu.demo.v3', SESSION = 'komsu.demo.session';
 const KINDS = ['sites', 'buildings', 'units', 'requests', 'transactions', 'announcements', 'staff', 'assets', 'suppliers'];
 let db: Db | null = null;
 
@@ -22,8 +23,15 @@ function seed(): Db {
   for (const kind of ['sites', 'suppliers']) for (const { ref, ...row } of records[kind]) { const id = nextId++; ids[ref] = String(id); out[kind].push({ id, ...row }); }
   const resolve = (row: Row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, (k === 'site' || k === 'supplier') && ids[v as string] ? ids[v as string] : v]));
   for (const kind of KINDS) if (!['sites', 'suppliers'].includes(kind)) for (const row of records[kind] || []) out[kind].push({ id: nextId++, ...resolve(row) } as Row);
-  const users = demoUsers(residents).map((u: Omit<User, 'id' | 'password'>) => ({ ...u, id: nextId++, password: DEMO_PASSWORD }));
-  return { v: 1, siteName: 'Komşu Yönetim', nextId, records: out, users };
+  const users: User[] = demoUsers(residents).map((u: Omit<User, 'id' | 'password'>) => ({ ...u, id: nextId++, password: DEMO_PASSWORD }));
+  // Örnek konuşmalar: A Blok sakini, bina yöneticisi ve bir komşu arasında (kurgusal).
+  const byEmail = (e: string) => users.find((u: User) => u.email === e);
+  const me = byEmail('sakin.duzenli1@komsu.local'), mgr = byEmail('yonetici.a@komsu.local'), nb = byEmail('sakin.avans1@komsu.local');
+  const messages: Msg[] = [];
+  const at = (h: number) => Date.now() - h * 3600000;
+  if (me && mgr && nb) for (const [f, t, body, h] of [[nb, me, 'Merhaba komşu, asansör sizde de sabahları takılıyor mu? Gündeme ekledim, destek verirseniz sevinirim.', 30], [me, nb, 'Evet, dün sabah 10 dakika bekledim. Hemen “ben de” dedim.', 29], [mgr, me, 'Merhaba, asansör firmasıyla perşembe günü bakım planlandı. Bilginize.', 5]] as [User, User, string, number][])
+    messages.push({ id: nextId++, from: f.id, to: t.id, body, at: at(h), read: t === me && h < 10 ? 0 : 1 });
+  return { v: 1, siteName: 'Komşu Yönetim', nextId, records: out, users, messages };
 }
 function load(): Db {
   if (db) return db;
@@ -87,7 +95,21 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
   if (!user) fail('Oturum açmanız gerekiyor');
   const u = user!;
   const data = () => ({ siteName: d.siteName, users: d.users, ...Object.fromEntries(KINDS.map(k => [k, list(k)])) });
-  if (kind === 'state') return JSON.parse(JSON.stringify(buildState(u, data())));
+  if (kind === 'state') {
+    const ctx0 = context(u, { sites: list('sites'), buildings: list('buildings'), units: list('units') });
+    const contacts = contactsFor(u, d.users, ctx0);
+    const messages = (d.messages || []).filter(m => m.from === u.id || m.to === u.id).slice(-400);
+    return JSON.parse(JSON.stringify({ ...buildState(u, data()), contacts, messages, profile: { listed: u.listed !== false } }));
+  }
+  if (kind === 'messages' && method === 'POST') {
+    const ctx0 = context(u, { sites: list('sites'), buildings: list('buildings'), units: list('units') });
+    if (idText === 'read') { for (const m of d.messages || []) if (m.to === u.id && m.from === Number(body.peer)) m.read = 1; save(); return { ok: true }; }
+    const text = String(body.body || '').trim(); if (!text || text.length > MESSAGE_MAX) fail('Mesaj 1-1000 karakter olmalı');
+    if (!contactsFor(u, d.users, ctx0).some((c: any) => c.id === Number(body.to))) fail('Bu kişiye mesaj gönderemezsiniz');
+    const m: Msg = { id: d.nextId++, from: u.id, to: Number(body.to), body: text, at: Date.now(), read: 0 };
+    d.messages = [...(d.messages || []), m]; save(); return { ok: true, id: m.id };
+  }
+  if (kind === 'profile' && method === 'POST') { u.listed = !!body.listed; save(); return { ok: true }; }
   if (kind === 'password') {
     if (body.current !== u.password) fail('Mevcut şifre hatalı');
     if (String(body.next || '').length < 8) fail('Yeni şifre en az 8 karakter olmalı');

@@ -122,45 +122,75 @@ const EVENTS = [
 function rng(seed: number) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 
 function Scene() {
-  const { stars, back, front } = useMemo(() => {
+  const VW = 1600;
+  const { stars, back, front, lamps } = useMemo(() => {
     const r = rng(42);
-    const stars = Array.from({ length: 46 }, () => ({ x: r() * 800, y: r() * 380, s: 0.6 + r() * 1.4, d: r() * 6 }));
-    const back = Array.from({ length: 11 }, (_, i) => ({ x: i * 78 - 20 + r() * 20, w: 52 + r() * 30, h: 150 + r() * 120 }));
-    let x = -10; const front: { x: number; w: number; h: number; win: { x: number; y: number; on: boolean; d: number }[] }[] = [];
-    while (x < 820) {
-      const w = 74 + Math.floor(r() * 4) * 18, floors = 5 + Math.floor(r() * 7), h = floors * 30 + 26, cols = Math.floor((w - 16) / 18);
-      const win = [] as { x: number; y: number; on: boolean; d: number }[];
-      for (let f = 0; f < floors; f++) for (let c = 0; c < cols; c++) win.push({ x: x + 10 + c * 18, y: 900 - h + 18 + f * 30, on: r() < 0.38, d: r() * 14 });
-      front.push({ x, w, h, win }); x += w + 6 + r() * 14;
-    }
-    return { stars, back, front };
+    const stars = Array.from({ length: 90 }, () => ({ x: r() * VW, y: r() * 420, s: 0.5 + r() * 1.5, d: r() * 6 }));
+    const back = Array.from({ length: 26 }, (_, i) => ({ x: i * 64 - 20 + r() * 20, w: 46 + r() * 30, h: 120 + r() * 120 }));
+    const front: { x: number; w: number; h: number; win: { x: number; y: number; on: boolean; d: number }[] }[] = [];
+    const block = (from: number, to: number) => { let x = from; while (x < to) {
+      const w = 74 + Math.floor(r() * 4) * 18, floors = 5 + Math.floor(r() * 8), h = floors * 30 + 26, cols = Math.floor((w - 16) / 18);
+      const win: { x: number; y: number; on: boolean; d: number }[] = [];
+      for (let f = 0; f < floors; f++) for (let c = 0; c < cols; c++) win.push({ x: x + 10 + c * 18, y: 900 - h + 18 + f * 30, on: r() < 0.4, d: r() * 14 });
+      front.push({ x, w, h, win }); x += w + 6 + r() * 14; } };
+    block(-10, 280); block(1080, 1610);
+    const lamps = Array.from({ length: 14 }, (_, i) => 250 + i * 62);
+    return { stars, back, front, lamps };
   }, []);
   const [tick, setTick] = useState(0);
+  const [m, setM] = useState({ x: 0, y: 0 });
   useEffect(() => { const t = setInterval(() => setTick(n => n + 1), 2600); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const move = (e: PointerEvent) => setM({ x: e.clientX / innerWidth - 0.5, y: e.clientY / innerHeight - 0.5 });
+    addEventListener('pointermove', move); return () => removeEventListener('pointermove', move);
+  }, []);
+  const layer = (k: number) => ({ transform: `translate(${-m.x * k}px, ${-m.y * k * 0.5}px)`, transition: 'transform .6s cubic-bezier(.2,.8,.2,1)' });
   const shown = [0, 1, 2].map(i => EVENTS[(tick + i) % EVENTS.length]);
   return <section className="gate-scene" aria-label="Komşu">
-    <svg viewBox="0 0 800 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <svg viewBox={`0 0 ${VW} 900`} preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       <defs>
-        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#120d2e" /><stop offset=".55" stopColor="#2b1f5c" /><stop offset=".82" stopColor="#6a3a78" /><stop offset="1" stopColor="#e0795f" /></linearGradient>
-        <linearGradient id="snow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#c9c3e6" /></linearGradient>
-        <radialGradient id="moon"><stop offset="0" stopColor="#fff6dc" /><stop offset=".6" stopColor="#ffe7a8" stopOpacity=".5" /><stop offset="1" stopColor="#ffe7a8" stopOpacity="0" /></radialGradient>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#0f0b28" /><stop offset=".42" stopColor="#2a1d5e" /><stop offset=".7" stopColor="#7a3f7c" /><stop offset=".86" stopColor="#e07a5f" /><stop offset="1" stopColor="#ffb86b" /></linearGradient>
+        <linearGradient id="snow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" /><stop offset=".6" stopColor="#f3d9e6" /><stop offset="1" stopColor="#c9a7cf" /></linearGradient>
+        <linearGradient id="mtn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7a4f93" /><stop offset=".55" stopColor="#4a3278" /><stop offset="1" stopColor="#2c2058" /></linearGradient>
+        <linearGradient id="glowline" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#ffb547" stopOpacity="0" /><stop offset=".5" stopColor="#ffb547" stopOpacity=".55" /><stop offset="1" stopColor="#ffb547" stopOpacity="0" /></linearGradient>
+        <radialGradient id="moon"><stop offset="0" stopColor="#fff6dc" /><stop offset=".55" stopColor="#ffe7a8" stopOpacity=".45" /><stop offset="1" stopColor="#ffe7a8" stopOpacity="0" /></radialGradient>
+        <radialGradient id="dusk" cx=".5" cy=".5" r=".5"><stop offset="0" stopColor="#ff9a6a" stopOpacity=".9" /><stop offset=".45" stopColor="#d9647a" stopOpacity=".45" /><stop offset="1" stopColor="#7a3f7c" stopOpacity="0" /></radialGradient>
+        <radialGradient id="lamp"><stop offset="0" stopColor="#ffd27a" /><stop offset="1" stopColor="#ffd27a" stopOpacity="0" /></radialGradient>
       </defs>
-      <rect width="800" height="900" fill="url(#sky)" />
-      {stars.map((s, i) => <circle key={i} className="star" cx={s.x} cy={s.y} r={s.s} style={{ animationDelay: s.d + 's' }} />)}
-      <circle cx="640" cy="150" r="90" fill="url(#moon)" /><circle cx="640" cy="150" r="26" fill="#fff4d6" />
-      <g className="cloud"><ellipse cx="200" cy="300" rx="140" ry="10" /><ellipse cx="260" cy="290" rx="90" ry="8" /></g>
-      <g className="cloud slow"><ellipse cx="560" cy="380" rx="170" ry="9" /></g>
-      {/* Erciyes */}
-      <path d="M40 700 L250 520 L330 470 L392 352 L420 330 L452 360 L520 455 L610 520 L800 650 L800 900 L0 900Z" fill="#3a2b6b" />
-      <path d="M392 352 L420 330 L452 360 L480 402 L462 396 L446 410 L430 392 L414 412 L398 398 L376 410 L362 392Z" fill="url(#snow)" />
-      <path d="M0 760 L180 650 L300 690 L420 620 L560 690 L700 640 L800 690 L800 900 L0 900Z" fill="#2c2058" />
-      {back.map((b, i) => <rect key={i} x={b.x} y={900 - b.h - 40} width={b.w} height={b.h + 40} fill="#241a4c" />)}
-      {front.map((b, i) => <g key={i}><rect x={b.x} y={900 - b.h} width={b.w} height={b.h} rx="3" fill="#160f33" /><rect x={b.x + 4} y={900 - b.h - 8} width={b.w - 8} height="8" fill="#1d1540" />
-        {b.win.map((w, j) => <rect key={j} className={w.on ? 'win on' : 'win'} x={w.x} y={w.y} width="9" height="13" rx="1.5" style={{ animationDelay: w.d + 's' }} />)}</g>)}
+      <rect width={VW} height="900" fill="url(#sky)" />
+      <g style={layer(6)}>{stars.map((s, i) => <circle key={i} className="star" cx={s.x} cy={s.y} r={s.s} style={{ animationDelay: s.d + 's' }} />)}
+        <circle cx="1180" cy="150" r="120" fill="url(#moon)" /><circle cx="1180" cy="150" r="30" fill="#fff4d6" /></g>
+      <g className="cloud" style={layer(10)}><ellipse cx="420" cy="330" rx="210" ry="11" /><ellipse cx="520" cy="318" rx="120" ry="8" /></g>
+      <g className="cloud slow" style={layer(14)}><ellipse cx="1100" cy="400" rx="240" ry="10" /></g>
+      {/* Erciyes: iki zirve, kar ve sırtlar */}
+      <g style={layer(14)}>
+        <ellipse cx="780" cy="560" rx="760" ry="260" fill="url(#dusk)" />
+        <path d="M0 720 L300 600 L470 520 L600 430 L690 330 L735 268 L772 300 L810 262 L850 318 L930 420 L1060 520 L1250 610 L1600 700 L1600 900 L0 900Z" fill="url(#mtn)" stroke="#ffab84" strokeOpacity=".55" strokeWidth="1.5" />
+        <path d="M690 330 L735 268 L772 300 L810 262 L850 318 L880 360 L858 352 L842 374 L822 350 L800 380 L780 352 L760 382 L742 356 L722 378 L706 352 L676 372Z" fill="url(#snow)" />
+        <path d="M735 268 L716 330 M810 262 L828 330 M772 300 L770 350" stroke="#ffffff7a" strokeWidth="2" fill="none" />
+        <path d="M0 780 L260 690 L420 720 L620 650 L820 700 L1000 640 L1220 700 L1600 660 L1600 900 L0 900Z" fill="#2a1f57" />
+      </g>
+      <g style={layer(22)}>{back.map((b, i) => <rect key={i} x={b.x} y={900 - b.h - 60} width={b.w} height={b.h + 60} fill="#3a2c72" opacity=".9" />)}</g>
+      {/* Kayseri: kale surları, Hunat camii, saat kulesi */}
+      <g style={layer(30)} className="landmarks">
+        <path d="M300 900 V770 h18 v-14 h12 v14 h16 v-14 h12 v14 h16 v-14 h12 v14 h16 v-14 h12 v14 h18 v-34 h14 v-12 h10 v12 h10 v-12 h10 v12 h14 v34 h16 v-14 h12 v14 h16 v-14 h12 v14 h16 v-14 h12 v14 h18 V900Z" fill="#100b27" />
+        <path d="M368 736 h24 v-40 h-24z M488 736 h24 v-40 h-24z" fill="#100b27" />
+        <g fill="#100b27"><path d="M600 900 V770 h20 a80 70 0 0 1 160 0 h20 V900Z" /><path d="M690 700 h10 v-22 h-10z" /><circle cx="695" cy="674" r="5" />
+          <path d="M586 900 V640 l7 -24 l7 24 V900Z" /><path d="M790 900 V620 l7 -26 l7 26 V900Z" /><rect x="582" y="700" width="22" height="5" rx="2" /><rect x="786" y="680" width="22" height="5" rx="2" /></g>
+        <g fill="#100b27"><rect x="880" y="640" width="42" height="260" /><path d="M874 640 h54 l-27 -46Z" /><rect x="874" y="700" width="54" height="8" /></g>
+        <circle cx="901" cy="666" r="11" fill="#ffd27a" className="clock" /><path d="M901 666 v-7 M901 666 h5" stroke="#1b1340" strokeWidth="2" />
+        <rect x="270" y="868" width="820" height="32" fill="#15102f" />
+        {lamps.map(x => <g key={x}><rect x={x} y="842" width="2.5" height="28" fill="#15102f" /><circle cx={x + 1} cy="840" r="14" fill="url(#lamp)" className="street" /><circle cx={x + 1} cy="840" r="2.5" fill="#ffe1a0" /></g>)}
+        <rect x="270" y="866" width="820" height="3" fill="url(#glowline)" />
+      </g>
+      <g style={layer(40)}>{front.map((b, i) => <g key={i}><rect x={b.x} y={900 - b.h} width={b.w} height={b.h} rx="3" fill="#140e30" /><rect x={b.x + 4} y={900 - b.h - 8} width={b.w - 8} height="8" fill="#1d1540" />
+        {b.win.map((w, j) => <rect key={j} className={w.on ? 'win on' : 'win'} x={w.x} y={w.y} width="9" height="13" rx="1.5" style={{ animationDelay: w.d + 's' }} />)}</g>)}</g>
     </svg>
     <div className="gate-copy">
+      <span className="gate-kicker">Site ve apartman yönetimi</span>
       <h1>Her pencerenin ardında bir komşu.</h1>
-      <p>Aidat, borç takibi, talepler ve duyurular; yöneticiler ve sakinler için tek uygulama.</p>
+      <p>Aidat, borç takibi, talepler, duyurular ve komşuluk; yöneticiler ve sakinler için tek uygulama.</p>
     </div>
     <ul className="gate-feed" aria-live="off">
       {shown.map(([who, what, tone], i) => <li key={(tick + i) % EVENTS.length} className={'feed-' + tone} style={{ '--i': i } as CSSProperties}><span className="plate small">{who}</span>{what}</li>)}

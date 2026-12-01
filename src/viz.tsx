@@ -69,45 +69,67 @@ export function Donut({ items, center, format = tl }: { items: { name: string; v
   </div>;
 }
 
-// ——— 3B bina ———
+// ——— 3B bina (gerçekçi cephe) ———
 export type Tower = { code: string; name: string; floors: number; perFloor: number; units: { unit: string; no: number; floor: number }[] };
-export type UnitLook = { tone: string; title?: string; lines?: string[]; mine?: boolean };
-const W = 58, D = 58, H = 30;
-function Cube({ x, y, z, look, label, active, onEnter, onClick }: { x: number; y: number; z: number; look: UnitLook; label: string; active: boolean; onEnter: () => void; onClick?: () => void }) {
-  const face = (cls: string, w: number, h: number, t: string, children?: ReactNode) => <div className={'face ' + cls} style={{ width: w, height: h, marginLeft: -w / 2, marginTop: -h / 2, transform: t }}>{children}</div>;
-  return <div className={`cube tone-${look.tone}${look.mine ? ' mine' : ''}${active ? ' active' : ''}`} style={{ transform: `translate3d(${x}px,${y}px,${z}px)` }} onMouseEnter={onEnter} onClick={onClick}>
-    {face('f', W, H, `translateZ(${D / 2}px)`, <span>{label}</span>)}{face('b', W, H, `rotateY(180deg) translateZ(${D / 2}px)`, <span>{label}</span>)}
-    {face('r', D, H, `rotateY(90deg) translateZ(${W / 2}px)`, <span>{label}</span>)}{face('l', D, H, `rotateY(-90deg) translateZ(${W / 2}px)`, <span>{label}</span>)}
-    {face('t', W, D, `rotateX(90deg) translateZ(${H / 2}px)`)}
+export type UnitLook = { tone: string; title?: string; lines?: string[]; mine?: boolean; action?: ReactNode };
+const W = 66, D = 58, H = 40, SLAB = 3;
+type Faces = { f?: boolean; b?: boolean; l?: boolean; r?: boolean; t?: boolean; bottom?: boolean };
+/** Generic 3D box: x,y,z = centre (y up is negative), faces rendered only where asked. */
+function Box({ w, h, d, x, y, z, cls, faces = { f: true, b: true, l: true, r: true, t: true }, children }: { w: number; h: number; d: number; x: number; y: number; z: number; cls: string; faces?: Faces; children?: Partial<Record<keyof Faces, ReactNode>> }) {
+  const face = (k: keyof Faces, fw: number, fh: number, t: string) => faces[k] && <div key={k} className={'face ' + k} style={{ width: fw, height: fh, marginLeft: -fw / 2, marginTop: -fh / 2, transform: t }}>{children?.[k]}</div>;
+  return <div className={'box ' + cls} style={{ transform: `translate3d(${x}px,${y}px,${z}px)` }}>
+    {face('f', w, h, `translateZ(${d / 2}px)`)}{face('b', w, h, `rotateY(180deg) translateZ(${d / 2}px)`)}
+    {face('r', d, h, `rotateY(90deg) translateZ(${w / 2}px)`)}{face('l', d, h, `rotateY(-90deg) translateZ(${w / 2}px)`)}
+    {face('t', w, d, `rotateX(90deg) translateZ(${h / 2}px)`)}{face('bottom', w, d, `rotateX(-90deg) translateZ(${h / 2}px)`)}
   </div>;
 }
-/** Kat kat daireler: sürükleyerek döndürülür, daireye gelince bilgisi yanda görünür. */
-export function Building3D({ tower, look, onPick, legend, side }: { tower: Tower; look: (unit: string) => UnitLook; onPick?: (unit: string) => void; legend?: { tone: string; label: string; count?: number }[]; side?: ReactNode }) {
-  const [angle, setAngle] = useState(-32);
+const Win = ({ tall, lit }: { tall?: boolean; lit?: boolean }) => <i className={'win' + (tall ? ' tall' : '') + (lit ? ' lit' : '')}><b /></i>;
+/** Kat kat daireler: beyaz cephe, pencereler, balkonlar ve çatı parapeti. Pencerenin rengi dairenin durumunu gösterir. */
+export function Building3D({ tower, look, onPick, legend, side, selected }: { tower: Tower; look: (unit: string) => UnitLook; onPick?: (unit: string) => void; legend?: { tone: string; label: string; count?: number }[]; side?: ReactNode; selected?: string | null }) {
+  const [angle, setAngle] = useState(-34);
   const [auto, setAuto] = useState(true);
-  const [active, setActive] = useState<string | null>(null);
-  const drag = useRef<{ x: number; a: number } | null>(null);
-  useEffect(() => { if (!auto || matchMedia('(prefers-reduced-motion: reduce)').matches) return; let raf = 0, last = performance.now(); const step = (t: number) => { setAngle(a => a + (t - last) * 0.006); last = t; raf = requestAnimationFrame(step); }; raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf); }, [auto]);
-  const cols = Math.ceil(tower.perFloor / 2), rows = Math.min(2, tower.perFloor);
-  const gap = 4, fw = cols * (W + gap), fd = rows * (D + gap), height = tower.floors * (H + 3);
-  const scale = Math.min(1, 420 / (height + 160));
-  const pos = (no: number) => { const i = (no - 1) % tower.perFloor; return { cx: (i % cols) * (W + gap) - fw / 2 + W / 2, cz: Math.floor(i / cols) * (D + gap) - fd / 2 + D / 2 }; };
+  const [hover, setHover] = useState<string | null>(null);
+  const [pinned, setPinned] = useState<string | null>(selected ?? null);
+  const drag = useRef<{ x: number; a: number; moved: boolean } | null>(null);
+  useEffect(() => { if (!auto || matchMedia('(prefers-reduced-motion: reduce)').matches) return; let raf = 0, last = performance.now(); const step = (t: number) => { setAngle(a => a + (t - last) * 0.005); last = t; raf = requestAnimationFrame(step); }; raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf); }, [auto]);
+  const cols = Math.max(1, Math.ceil(tower.perFloor / 2)), rows = tower.perFloor > 1 ? 2 : 1;
+  const fw = cols * W, fd = rows * D, FH = H + SLAB, height = tower.floors * FH;
+  const scale = Math.min(1.25, 430 / (height + 80), 340 / (Math.max(fw, fd) * 1.3));
+  const unitAt = (no: number) => { const i = (no - 1) % tower.perFloor; const col = i % cols, row = Math.floor(i / cols); return { col, row, x: col * W - fw / 2 + W / 2, z: fd / 2 - row * D - D / 2 }; };
+  const active = hover || pinned;
   const info = active ? look(active) : null;
   const mine = tower.units.find(u => look(u.unit).mine);
+  const pick = (u: string) => { setPinned(u); setAuto(false); onPick?.(u); };
   return <div className="tower-wrap">
-    <div className="tower-stage" style={{ '--s': scale } as CSSProperties}
-      onPointerDown={e => { drag.current = { x: e.clientX, a: angle }; setAuto(false); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }}
-      onPointerMove={e => { if (drag.current) setAngle(drag.current.a + (e.clientX - drag.current.x) * 0.5); }}
-      onPointerUp={() => { drag.current = null; }} onMouseLeave={() => setActive(null)}>
-      <div className="tower-scene" style={{ transform: `scale(${scale}) rotateX(-22deg) rotateY(${angle}deg)` }}>
-        <div className="tower-ground" style={{ width: fw + 90, height: fd + 90, marginLeft: -(fw + 90) / 2, marginTop: -(fd + 90) / 2 }} />
-        {tower.units.map(u => { const p = pos(u.no); return <Cube key={u.unit} x={p.cx} y={-(u.floor - 0.5) * (H + 3)} z={p.cz} look={look(u.unit)} label={String(u.no)} active={active === u.unit} onEnter={() => setActive(u.unit)} onClick={onPick ? () => onPick(u.unit) : undefined} />; })}
-        <div className="tower-roof" style={{ width: fw + 8, height: fd + 8, marginLeft: -(fw + 8) / 2, marginTop: -(fd + 8) / 2, transform: `translateY(${-tower.floors * (H + 3) - 2}px) rotateX(90deg)` }}><span>{tower.name}</span></div>
+    <div className="tower-stage"
+      onPointerDown={e => { drag.current = { x: e.clientX, a: angle, moved: false }; }}
+      onPointerMove={e => { const d = drag.current; if (!d) return; if (Math.abs(e.clientX - d.x) > 4) { d.moved = true; setAuto(false); } if (d.moved) setAngle(d.a + (e.clientX - d.x) * 0.45); }}
+      onPointerUp={() => { setTimeout(() => { drag.current = null; }, 0); }} onMouseLeave={() => { setHover(null); drag.current = null; }}>
+      <div className="tower-sun" />
+      <div className="tower-scene" style={{ transform: `scale(${scale}) rotateX(-18deg) rotateY(${angle}deg)` }}>
+        <div className="tower-ground" style={{ width: fw * 2.6, height: fd * 2.6, marginLeft: -fw * 1.3, marginTop: -fd * 1.3 }} />
+        <div className="tower-shadow" style={{ width: fw + 40, height: fd + 40, marginLeft: -(fw + 40) / 2, marginTop: -(fd + 40) / 2 }} />
+        <Box cls="plinth" w={fw + 6} h={8} d={fd + 6} x={0} y={-4} z={0} />
+        {tower.units.map(u => {
+          const p = unitAt(u.no), lk = look(u.unit), on = active === u.unit;
+          const ext: Faces = { f: p.row === 0, b: p.row === rows - 1, l: p.col === 0, r: p.col === cols - 1, t: u.floor === tower.floors };
+          const lit = lk.mine || on;
+          const y = -8 - (u.floor - 0.5) * FH;
+          return <div key={u.unit} className={`unit tone-${lk.tone}${lk.mine ? ' mine' : ''}${on ? ' active' : ''}`} onMouseEnter={() => setHover(u.unit)} onMouseLeave={() => setHover(null)} onClick={() => { if (!drag.current?.moved) pick(u.unit); }}>
+            <Box cls="flat" w={W} h={FH} d={D} x={p.x} y={y} z={p.z} faces={ext} children={{
+              f: <><Win tall lit={lit} /><Win lit={lit} /><span className="no">{u.no}</span></>, b: <><Win lit={lit} /><Win lit={lit} /><span className="no">{u.no}</span></>,
+              l: <><Win lit={lit} /><Win lit={lit} /></>, r: <><Win lit={lit} /><Win lit={lit} /></>, t: null }} />
+            {ext.f && <Box cls="balcony" w={30} h={13} d={16} x={p.x - W / 2 + 21} y={y + FH / 2 - 9} z={p.z + D / 2 + 8} faces={{ f: true, l: true, r: true, t: true, bottom: true }} />}
+          </div>;
+        })}
+        <Box cls="roof" w={fw + 16} h={9} d={fd + 16} x={0} y={-8 - height - 4.5} z={0} faces={{ f: true, b: true, l: true, r: true, t: true, bottom: true }} children={{ t: <span className="roof-name">{tower.name}</span> }} />
+        <Box cls="roof-room" w={Math.min(46, fw * .4)} h={24} d={Math.min(40, fd * .4)} x={fw / 2 - 30} y={-8 - height - 9 - 12} z={-fd / 2 + 26} />
+        <Box cls="canopy" w={44} h={5} d={20} x={cols > 1 ? 0 : 0} y={-8 - FH + 8} z={fd / 2 + 10} faces={{ f: true, l: true, r: true, t: true, bottom: true }} />
       </div>
-      <div className="tower-hint">{auto ? 'Döndürmek için sürükleyin' : 'Sürükleyerek döndürün · daireye gelin'}</div>
+      <div className="tower-hint">{auto ? 'Döndürmek için sürükleyin' : 'Sürükleyerek döndürün · daireye dokunun'}</div>
     </div>
     <aside className="tower-side">
-      {info ? <div className="tower-info"><span className={'tower-swatch tone-' + info.tone} /><div><b>{info.title || active}</b>{info.lines?.map((l, i) => <small key={i}>{l}</small>)}</div></div>
+      {info && active ? <div className="tower-info"><span className={'tower-swatch tone-' + info.tone} /><div><b>{info.title || active}</b>{info.lines?.map((l, i) => <small key={i}>{l}</small>)}{info.action}</div></div>
         : <div className="tower-info muted"><div><b>{tower.name}</b><small>{tower.floors} kat · {tower.units.length} daire{mine ? ` · siz ${mine.floor}. kattasınız` : ''}</small><small>Bir daireye gelin veya dokunun.</small></div></div>}
       {legend && <ul className="tower-legend">{legend.map(l => <li key={l.tone}><span className={'tower-swatch tone-' + l.tone} />{l.label}{l.count !== undefined && <b>{l.count}</b>}</li>)}</ul>}
       {side}

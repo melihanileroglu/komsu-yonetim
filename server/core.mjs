@@ -123,3 +123,28 @@ export function boardFor(user,unitRow,requests,buildings,units){
  const floorOf=u=>tower?.units.find(x=>x.unit===u)?.floor;
  return requests.filter(r=>r.shared&&units.some(u=>u.unit===r.unit&&buildingCodeOf(u)===code)).map(r=>({id:r.id,title:r.title,description:r.description,category:r.category,status:r.status,date:r.date,floor:floorOf(r.unit)||null,votes:(r.votes||[]).length,voted:(r.votes||[]).includes(user.id),mine:r.unit===user.unit})).sort((a,b)=>(a.status==='Çözüldü')-(b.status==='Çözüldü')||b.votes-a.votes||String(b.date).localeCompare(String(a.date)));
 }
+
+// ——— Komşular ve mesajlaşma ———
+/**
+ * Whom a user may message, with the names they may see:
+ * resident → neighbours in the same building who chose to be listed, and the building's managers;
+ * manager → residents of their buildings, other managers of those buildings and the general admin;
+ * admin → everyone.
+ */
+export function contactsFor(user,users,ctx){
+ const bOf=u=>ctx.unitBuilding.get(u)||'';
+ const listed=u=>u.listed!==0&&u.listed!==false;
+ const pub=u=>({id:u.id,name:u.name,role:u.role,unit:u.role==='resident'?u.unit||'':'',building:u.role==='resident'?bOf(u.unit):''});
+ const others=users.filter(u=>u.id!==user.id);
+ if(user.role==='resident'){
+  if(!user.unit)return [];
+  const b=bOf(user.unit);
+  return others.filter(u=>(u.role==='resident'&&u.unit&&bOf(u.unit)===b&&listed(u))||(u.role==='manager'&&userBuildings(u).includes(b))).map(pub);
+ }
+ if(user.role==='manager'){
+  const mine=new Set(userBuildings(user));
+  return others.filter(u=>(u.role==='resident'&&mine.has(bOf(u.unit)))||u.role==='admin'||(u.role==='manager'&&userBuildings(u).some(c=>mine.has(c)))).map(pub);
+ }
+ return others.map(pub);
+}
+export const MESSAGE_MAX=1000;
