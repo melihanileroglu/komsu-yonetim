@@ -185,3 +185,4 @@ tr.row-selected td{background:#f3f8f4}
 .pager{display:inline-flex;align-items:center;gap:6px}
 .pager button{width:28px;height:28px;border:1px solid #e3eae4;border-radius:6px;padding:0;justify-content:center;background:#fff}
 .pager button:disabled{opacity:.4;cursor:default}
+.map-marker:hover,.map-marker.selected{z-index:3}
