@@ -1,3 +1,4 @@
+import { formatPhone } from './people.mjs';
 // Shared, storage-independent rules: account statements, role scoping and the state payload.
 // Used by the Node server and by the in-browser demo (GitHub Pages), so both behave the same.
 import { accountStatement } from './ledger.mjs';
@@ -61,7 +62,7 @@ export function buildState(user,data){
  const ctx=context(user,data);
  const {buildings,units,sites}=ctx,transactions=data.transactions,list=k=>data[k]||[];
  const siteName=data.siteName;
- const userInfo={id:user.id,name:user.name,role:user.role,unit:user.unit,buildings:user.role==='admin'?buildings.map(b=>b.code):userBuildings(user)};
+ const userInfo={id:user.id,name:user.name,phone:formatPhone(user.phone||''),role:user.role,unit:user.unit,buildings:user.role==='admin'?buildings.map(b=>b.code):userBuildings(user)};
  if(user.role==='resident'){
  const unitRow=units.find(u=>u.unit===user.unit);
  const building=unitRow?buildings.find(b=>b.code===buildingCodeOf(unitRow))||null:null;
@@ -74,7 +75,7 @@ export function buildState(user,data){
  const visibleUnits=units.filter(u=>ctx.visible('units',u));
  const accounts=Object.fromEntries(visibleUnits.map(u=>[u.unit,accountFor(u,buildings,transactions,sites)]));
  const order={admin:0,manager:1,resident:2};
- const allUsers=data.users.map(u=>({id:u.id,email:u.email,name:u.name,role:u.role,unit:u.unit,buildings:userBuildings(u)})).sort((a,b)=>order[a.role]-order[b.role]||b.id-a.id);
+ const allUsers=data.users.map(u=>({id:u.id,email:u.email||'',phone:formatPhone(u.phone||''),name:u.name,role:u.role,unit:u.unit,buildings:userBuildings(u)})).sort((a,b)=>order[a.role]-order[b.role]||b.id-a.id);
  const users=ctx.scope?allUsers.filter(u=>u.id===user.id||(u.role==='resident'&&ctx.scope.has(ctx.unitBuilding.get(u.unit)))):allUsers;
  return {account:null,accounts,siteName,users,user:userInfo,sites:sites.filter(x=>ctx.visible('sites',x)).map(x=>({...x,buildingCount:ctx.siteBuildings(x.id).length})),buildings:buildings.filter(b=>ctx.visible('buildings',b)),units:visibleUnits,transactions:transactions.filter(t=>ctx.visible('transactions',t)),...Object.fromEntries(['requests','announcements','staff','assets','suppliers'].map(k=>[k,list(k).filter(r=>ctx.visible(k,r))]))};
 }

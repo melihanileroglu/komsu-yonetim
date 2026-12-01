@@ -5,6 +5,8 @@ import { Minus, Plus, LocateFixed } from 'lucide-react';
 
 export type Marker = { id: string; lat: number; lng: number; label: string; tone?: string; badge?: string };
 const TILE = 256;
+/** Varsayılan harita merkezi: Kayseri (Cumhuriyet Meydanı). */
+export const KAYSERI = { lat: 38.7205, lng: 35.4826, z: 12 };
 const MIN_Z = 3, MAX_Z = 18;
 const clampLat = (lat: number) => Math.max(-85, Math.min(85, lat));
 const project = (lat: number, lng: number, z: number) => {
@@ -17,7 +19,7 @@ const unproject = (x: number, y: number, z: number) => {
 };
 /** Zoom level and center that fit every marker into a box of the given size. */
 function fit(markers: Marker[], w: number, h: number) {
-  if (!markers.length) return { lat: 39.0, lng: 35.2, z: 5 }; // Türkiye
+  if (!markers.length) return { ...KAYSERI }; // varsayılan: Kayseri merkez
   if (markers.length === 1) return { lat: markers[0].lat, lng: markers[0].lng, z: 15 };
   for (let z = 16; z >= MIN_Z; z--) {
     const pts = markers.map(m => project(m.lat, m.lng, z));
@@ -96,7 +98,7 @@ export function MapView({ markers, selected, onSelect, onPick, height = 420, chi
 
   return <div className={'map' + (onPick ? ' picking' : '')} style={{ height }} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up}
 >
-    <div className="map-tiles" aria-hidden="true">{tiles.map(t => <img key={t.key} src={t.url} alt="" draggable={false} style={{ left: t.x, top: t.y }} onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }} />)}</div>
+    <div className="map-tiles" aria-hidden="true">{tiles.map(t => <img key={t.key} src={t.url} alt="" draggable={false} style={{ left: t.x, top: t.y }} onError={e => { const img = e.target as HTMLImageElement; if (!img.dataset.fallback) { img.dataset.fallback = '1'; img.src = `https://tile.openstreetmap.org/${t.key.split('/')[0]}/${t.url.split('/').slice(-2).join('/')}`; } else img.style.visibility = 'hidden'; }} />)}</div>
     {markers.map(m => { const p = project(m.lat, m.lng, v.z); return <button type="button" key={m.id} className={'map-marker tone-' + (m.tone || 'success') + (selected === m.id ? ' selected' : '')} style={{ left: p.x - left, top: p.y - top }} onClick={() => onSelect?.(m.id)} title={m.label}>
       <span className="pin" /><span className="map-label">{m.label}{m.badge && <em>{m.badge}</em>}</span></button>; })}
     <div className="map-controls"><button type="button" aria-label="Yakınlaştır" onClick={() => zoomAt(1)}><Plus size={16} /></button><button type="button" aria-label="Uzaklaştır" onClick={() => zoomAt(-1)}><Minus size={16} /></button><button type="button" aria-label="Tümünü göster" onClick={() => setView(fit(markers, size.w, size.h))}><LocateFixed size={16} /></button></div>

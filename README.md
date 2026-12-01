@@ -4,7 +4,7 @@ React 19, TypeScript, Vite ve Node.js HTTP API + SQLite ile hazırlanmış, Tür
 
 ## Tasarım
 
-Arayüz “kapı plakası” temasını kullanır: İstanbul'daki emaye mavi kapı numarası plakalarından esinlenen koyu mavi kenar çubuğu, daire ve bina kodları için plaka rozetleri, soğuk tonlu sade yüzeyler. Başlıklar Bricolage Grotesque, metinler Instrument Sans yazı tipiyle (Google Fonts) gösterilir; internet yoksa sistem yazı tipleri kullanılır. Tema `src/theme.css` dosyasındadır; renkler dosyanın başındaki değişkenlerden değiştirilebilir.
+Arayüz “Erciyes akşamı” temasını kullanır: gece mavisi-mor zemin, pencere ışığı kehribarı (birincil eylemler, seçili menü) ve ufuktaki gün batımı mercanı. Kimlik öğesi, pencereleri tek tek yanan apartmanlardır: giriş ekranında Erciyes önünde hareketli bir şehir sahnesi ve yerleşkelerden akan canlı olaylar, kenar çubuğunun altında ışıkları yanan bir siluet bulunur. Daire ve bina kodları kapı numarası plakalarıyla gösterilir. Telefonda alt sekme çubuğu açılır. Başlıklar Bricolage Grotesque, metinler Instrument Sans ile gösterilir. Tema `src/skin.css` (renk değişkenleri dosyanın başında) ve `src/theme.css` dosyalarındadır; giriş ekranı `src/Login.tsx`.
 
 ## Çalıştırma
 
@@ -59,9 +59,16 @@ Bu sürüm yerel çalışan bir üründür. Banka/kart ödemesi, SMS/e-posta, do
 
 Canlı ortam için HTTPS reverse proxy, `NODE_ENV=production`, süreç yönetimi, düzenli veritabanı yedeği ve şifre yenileme süreci kurulmalıdır. Sunucu varsayılan olarak yalnızca 127.0.0.1 üzerinde dinler. Node.js/SQLite arka ucu Sites'ın Cloudflare Worker barındırma biçimiyle doğrudan uyumlu olmadığından bu sürüm Sites'a yayınlanmamıştır; Node.js destekleyen bir sunucu kullanılabilir veya veritabanı D1'e taşınabilir.
 
-## Bu bilgisayarda hızlı başlatma
+## Hesap açma ve SMS doğrulama
 
-`Baslat.command` dosyasına çift tıklayın; ardından tarayıcıda http://127.0.0.1:3001 adresini açın. Bu çalışma alanında resmi Node.js 22.23.5 ARM64 çalışma ortamı `.runtime/` içinde hazırlandı (SHA-256 doğrulandı). Derlenmiş `dist/` ve bağımlılıklar da yereldir. Terminal açık kaldığı sürece uygulama çalışır; durdurmak için Ctrl+C kullanın. `.runtime/` Mac ARM64 içindir, farklı sunucularda uygun Node.js sürümünü kurun.
+- **Hesap aç:** Sakin giriş ekranında adı, soyadı, cep telefonu ve şifresiyle hesap açar. Telefonuna gelen 6 haneli kodla doğrular. Telefon numarası yönetimin yüklediği sakin listesinde (Daireler) varsa hesap o daireye otomatik bağlanır; yoksa hesap açılır ve yönetici **Kullanıcılar → Daireye bağla** ile daireyi seçene kadar “onay bekliyor” ekranı görünür.
+- **İki adımlı giriş:** Telefonu kayıtlı her hesap (yönetici veya sakin) cep telefonu ya da e-posta + şifreyle girer, ardından SMS ile gelen tek kullanımlık kodu girer. Kod 5 dakika geçerlidir, 5 hatalı denemede iptal olur; aynı numaraya saatte en fazla 6 kod gönderilir.
+- **SMS sağlayıcısı:** Gerçek SMS için Netgsm bilgilerini ortam değişkeni olarak verin: `NETGSM_USERCODE`, `NETGSM_PASSWORD`, `NETGSM_HEADER` (onaylı başlık). Tanımlı değilse geliştirme ortamında kod sunucu günlüğüne yazılır ve ekranda telefon bildirimi olarak gösterilir; `NODE_ENV=production` iken sağlayıcı yoksa SMS doğrulaması kapalıdır (girişler tek adımlı, kendi kendine hesap açma kapalı). Bkz. `server/sms.mjs`.
+- **Yöneticinin açtığı hesaplar:** Kullanıcılar → Kullanıcı ekle: adı, soyadı, cep telefonu (veya e-posta), ilk şifre ve yetki.
+
+## Excel ile toplu sakin yükleme
+
+Daireler → **Excel'den yükle**. Şablon: `public/sablon/sakin-listesi-sablonu.xlsx` (Adı, Soyadı, Daire No, T.C. Kimlik No, Cep Telefonu, E-posta, Sakin Türü, Aylık Aidat). Bina seçilir, dosya (.xlsx veya .csv) yüklenir, satırlar önizlemede doğrulanır: T.C. kimlik numarasının kontrol haneleri, telefon biçimi, yinelenen daireler. Mevcut daireler güncellenir, yeniler eklenir; hiçbir daire silinmez. Bina yöneticisi yalnızca kendi binalarına yükleyebilir. T.C. kimlik numaraları listelerde maskeli gösterilir ve yalnızca yöneticilere gönderilir. Kurallar `server/people.mjs` dosyasındadır.
 
 ## Roller
 
@@ -90,7 +97,7 @@ Dönemi belirtilen tahsilat yalnızca o döneme uygulanır. Dönemi olmayan eski
 
 Web arayüzü telefona uyumludur ve tarayıcıdan **Ana ekrana ekle** ile uygulama gibi kurulabilir (PWA). Sunucu, mobil uygulamalar için Bearer token ile giriş ve `capacitor://localhost` / `https://localhost` kökenlerine CORS izni sunar (`APP_ORIGINS` ile genişletilebilir); telefonların ağdan erişebilmesi için sunucuyu `HOST=0.0.0.0` ile başlatın, canlıda HTTPS kullanın.
 
-**Herkese açık demo (GitHub Pages):** `gh-pages` dalı, sunucusuz çalışan statik bir demodur: API tarayıcının içinde, sunucuyla aynı kurallarla (`server/core.mjs`, `server/ledger.mjs`) ve aynı kurgusal verilerle çalışır; değişiklikler yalnızca ziyaretçinin tarayıcısında saklanır. Üretmek için `KOMSU_DEMO=1 npm run build` (çıktı: `dist-demo/`).
+**Herkese açık demo (GitHub Pages):** `.github/workflows/pages.yml` her push'ta demoyu derleyip `gh-pages` dalına yazar. Bu, sunucusuz çalışan statik bir demodur: API tarayıcının içinde, sunucuyla aynı kurallarla (`server/core.mjs`, `server/ledger.mjs`) ve aynı kurgusal verilerle çalışır; değişiklikler yalnızca ziyaretçinin tarayıcısında saklanır. Üretmek için `KOMSU_DEMO=1 npm run build` (çıktı: `dist-demo/`).
 
 ## Demo
 
@@ -101,7 +108,7 @@ npm run build
 npm run demo
 ```
 
-Adres: http://127.0.0.1:3003 · Mac'te `Demo.command` dosyasına çift tıklamak da yeterlidir. Demo ayrı bir `data-demo/` veritabanında çalışır ve her açılışta baştan oluşturulur. İçinde 3 yerleşke vardır: **Güneş Evleri Sitesi** (Ataşehir; A: 36, B: 32, C: 40 daire), **Lale Apartmanı** (Kadıköy; 16 daire) ve **Çınar Konutları** (Beylikdüzü; 2 blok, 48 daire), 11 tedarikçi ve son 12 ayın aidat, tahsilat ve gider kayıtları. Binaların kuralları farklıdır (A: 15 gün tolerans, aylık %5 · B: 10 gün, günlük %0,15 · C: 30 gün, yıllık %48 · Lale: 7 gün, aylık %3 · Çınar: 20 gün, yıllık %40). Daireler düzenli ödeyen, geç ama tolerans içinde ödeyen, avans yatırmış, kısmi ödemiş, tolerans süresinde, ihtar ve icra takibi aşamasında olanlar olarak dağıtılmıştır. Bir daire elle “Takip dışı” (ödeme planı), bir daire elle “İcra takibi” yapılmıştır. Tüm demo hesaplarının şifresi `Demo-komsu-2026`; hesaplar açılışta terminalde listelenir (genel yönetici: `admin@komsu.local`, bina yöneticileri: `yonetici.a@komsu.local`, `yonetici.b@…`, `yonetici.c@…`, `yonetici.lale@…`, `yonetici.cinar@…`, sakinler: `sakin.duzenli1@komsu.local`, `sakin.avans1@…`, `sakin.ihtar1@…`, `sakin.icra1@…`). Tüm kişiler ve tutarlar kurgusaldır.
+Adres: http://127.0.0.1:3003 Demo ayrı bir `data-demo/` veritabanında çalışır ve her açılışta baştan oluşturulur. İçinde 3 yerleşke vardır: **Güneş Evleri Sitesi** (Talas, Kayseri; A: 36, B: 32, C: 40 daire), **Lale Apartmanı** (Melikgazi; 16 daire) ve **Çınar Konutları** (Kocasinan; 2 blok, 48 daire), 11 tedarikçi ve son 12 ayın aidat, tahsilat ve gider kayıtları. Binaların kuralları farklıdır (A: 15 gün tolerans, aylık %5 · B: 10 gün, günlük %0,15 · C: 30 gün, yıllık %48 · Lale: 7 gün, aylık %3 · Çınar: 20 gün, yıllık %40). Daireler düzenli ödeyen, geç ama tolerans içinde ödeyen, avans yatırmış, kısmi ödemiş, tolerans süresinde, ihtar ve icra takibi aşamasında olanlar olarak dağıtılmıştır. Bir daire elle “Takip dışı” (ödeme planı), bir daire elle “İcra takibi” yapılmıştır. Tüm demo hesaplarının şifresi `Demo-komsu-2026`; hesaplar açılışta terminalde listelenir (genel yönetici Melih Anıl Eroğlu: `admin@komsu.local` veya `0532 000 38 38`, bina yöneticileri: `yonetici.a@komsu.local`, `yonetici.b@…`, `yonetici.c@…`, `yonetici.lale@…`, `yonetici.cinar@…`, sakinler: `sakin.duzenli1@komsu.local`, `sakin.avans1@…`, `sakin.ihtar1@…`, `sakin.icra1@…`). Tüm kişiler ve tutarlar kurgusaldır.
 
 ## Gecikme faizi, tolerans ve icra takibi
 

@@ -114,11 +114,11 @@ export function SiteFields({ row }: { row: Row }) {
     <div className="field-grid"><label>Ad<input name="name" required maxLength={100} defaultValue={row.name || ''} placeholder="Güneş Evleri Sitesi" /></label>
       <div className="label-like"><span>Tür</span><input type="hidden" name="type" value={type} /><div className="segmented" role="group" aria-label="Yerleşke türü">{['Site', 'Apartman'].map(t => <button type="button" key={t} aria-pressed={type === t} className={type === t ? 'selected' : ''} onClick={() => setType(t)}>{t === 'Site' ? 'Site (çok bloklu)' : 'Apartman (tek bina)'}</button>)}</div></div></div>
     <label>Adres<input name="address" maxLength={200} defaultValue={row.address || ''} placeholder="Mahalle, cadde, no" /></label>
-    <div className="field-grid"><label>İlçe<input name="district" maxLength={60} defaultValue={row.district || ''} /></label><label>İl<input name="city" maxLength={60} defaultValue={row.city || ''} /></label></div>
+    <div className="field-grid"><label>İlçe<input name="district" maxLength={60} defaultValue={row.district || ''} /></label><label>İl<input name="city" maxLength={60} defaultValue={row.city ?? 'Kayseri'} /></label></div>
     <label>Yönetim telefonu<input name="phone" type="tel" maxLength={30} defaultValue={row.phone || ''} /></label>
     <div className="label-like"><span>Konum</span>
       <MapView markers={markers} height={240} onPick={(a, b) => { setLat(String(a)); setLng(String(b)); }} pickHint={has ? 'Konumu değiştirmek için haritaya tıklayın' : 'Konumu işaretlemek için haritaya tıklayın'} />
-      <div className="field-grid coords"><label>Enlem<input name="lat" inputMode="decimal" value={lat} onChange={e => setLat(e.target.value)} placeholder="40.99" /></label><label>Boylam<input name="lng" inputMode="decimal" value={lng} onChange={e => setLng(e.target.value)} placeholder="29.12" /></label></div>
+      <div className="field-grid coords"><label>Enlem<input name="lat" inputMode="decimal" value={lat} onChange={e => setLat(e.target.value)} placeholder="38.72" /></label><label>Boylam<input name="lng" inputMode="decimal" value={lng} onChange={e => setLng(e.target.value)} placeholder="35.48" /></label></div>
     </div>
     <p className="form-note">{type === 'Apartman' ? 'Apartman tek bir binadır; binayı Binalar ekranından bu apartmana bağlayın.' : 'Sitenin bloklarını Binalar ekranından bu siteye bağlayın.'}</p>
   </div>;

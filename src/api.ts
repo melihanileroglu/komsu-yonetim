@@ -29,11 +29,20 @@ export async function api(url: string, method = 'GET', body?: unknown) {
   return d;
 }
 
-export async function login(email: string, password: string, role: 'admin' | 'resident') {
-  const d = await api('login', 'POST', { email, password, role, ...(isNativeApp() ? { client: 'mobile' } : {}) });
-  if (d.token) store.set('komsu.token', d.token);
-  return d;
+/** Second step of sign-in / sign-up: the server sent a 6-digit code by SMS. devCode only in test/demo mode. */
+export type Challenge = { twoFactor: true; challenge: string; phone: string; devCode?: string };
+const client = () => (isNativeApp() ? { client: 'mobile' } : {});
+const keep = (d: any) => { if (d.token) store.set('komsu.token', d.token); return d; };
+export async function login(email: string, password: string, role: 'admin' | 'resident'): Promise<Challenge | { ok: true }> {
+  return keep(await api('login', 'POST', { email, password, role, ...client() }));
 }
+export async function register(b: { firstName: string; lastName: string; phone: string; password: string }): Promise<Challenge> {
+  return api('register', 'POST', { ...b, ...client() });
+}
+export async function verifyCode(challenge: string, code: string): Promise<{ ok: true; unit?: string }> {
+  return keep(await api('verify', 'POST', { challenge, code, ...client() }));
+}
+export const resendCode = (challenge: string): Promise<Challenge> => api('resend', 'POST', { challenge });
 export async function logout() {
   try { await api('logout', 'POST'); } finally { store.set('komsu.token', ''); }
 }

@@ -15,11 +15,11 @@ export function writeDemo(db, adminEmail = 'admin@komsu.local') {
   for (const kind of ['sites', 'suppliers']) for (const { ref, ...row } of records[kind]) ids[ref] = String(insert.run(kind, JSON.stringify(row)).lastInsertRowid);
   const resolve = row => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, (k === 'site' || k === 'supplier') && ids[v] ? ids[v] : v]));
   for (const [kind, rows] of Object.entries(records)) if (!['sites', 'suppliers'].includes(kind)) for (const row of rows) insert.run(kind, JSON.stringify(resolve(row)));
-  const addUser = db.prepare('INSERT INTO users(email,hash,salt,name,role,unit,buildings) VALUES(?,?,?,?,?,?,?)');
+  const addUser = db.prepare('INSERT INTO users(email,hash,salt,name,role,unit,buildings,phone) VALUES(?,?,?,?,?,?,?,?)');
   const accounts = [];
   for (const u of demoUsers(residents, adminEmail)) {
     const salt = randomBytes(16).toString('hex');
-    addUser.run(u.email, scryptSync(DEMO_PASSWORD, salt, 64).toString('hex'), salt, u.name, u.role, u.unit, u.buildings);
+    addUser.run(u.email, scryptSync(DEMO_PASSWORD, salt, 64).toString('hex'), salt, u.name, u.role, u.unit, u.buildings, u.phone || null);
     accounts.push({ email: u.email, role: u.role === 'manager' ? 'Bina yön.' : u.label, unit: u.role === 'admin' ? 'Tümü' : u.unit || u.buildings.split(',')[0], profile: u.note });
   }
   db.exec('COMMIT');

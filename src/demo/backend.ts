@@ -4,11 +4,13 @@
 import { buildState, context, buildingCodeOf, SITE_TYPES, SUPPLIER_CATEGORIES, LEGAL_OVERRIDES, today } from '../../server/core.mjs';
 import { normalizePolicy, INTEREST_PERIODS } from '../../server/ledger.mjs';
 import { buildDemo, demoUsers, DEMO_PASSWORD } from '../../scripts/demo-build.mjs';
+import { normalizePhone, maskPhone, validateImport, importedUnit, otpCode, OTP_TTL_MS, OTP_MAX_ATTEMPTS } from '../../server/people.mjs';
 
 type Row = { id: number; [key: string]: any };
-type User = { id: number; email: string; name: string; role: string; unit: string; buildings: string; password: string; label?: string; note?: string };
-type Db = { v: number; siteName: string; nextId: number; records: Record<string, Row[]>; users: User[] };
-const KEY = 'komsu.demo.v1', SESSION = 'komsu.demo.session';
+type User = { id: number; email: string; name: string; role: string; unit: string; buildings: string; password: string; phone?: string; label?: string; note?: string };
+type Otp = { id: string; purpose: string; phone: string; code: string; payload: any; expires: number; attempts: number; created: number };
+type Db = { v: number; siteName: string; nextId: number; records: Record<string, Row[]>; users: User[]; otps?: Otp[] };
+const KEY = 'komsu.demo.v2', SESSION = 'komsu.demo.session';
 const KINDS = ['sites', 'buildings', 'units', 'requests', 'transactions', 'announcements', 'staff', 'assets', 'suppliers'];
 let db: Db | null = null;
 
@@ -42,11 +44,43 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
   const d = load();
   const [kind, idText] = url.split('/');
   const id = Number(idText);
+  // Demo: SMS gönderilmez; kod yanıtta döner ve ekranda telefon bildirimi olarak gösterilir.
+  const challenge = (purpose: string, phone: string, payload: any) => {
+    const o: Otp = { id: Math.random().toString(36).slice(2) + Date.now().toString(36), purpose, phone, code: otpCode(Math.random), payload, expires: Date.now() + OTP_TTL_MS, attempts: 0, created: Date.now() };
+    d.otps = [...(d.otps || []).filter(x => x.expires > Date.now()), o]; save();
+    return { twoFactor: true, challenge: o.id, phone: maskPhone(phone), devCode: o.code };
+  };
+  const start = (x: User, extra = {}) => { localStorage.setItem(SESSION, String(x.id)); return { ok: true, role: x.role, ...extra }; };
   if (kind === 'login') {
-    const u = d.users.find(x => x.email === String(body.email || '').toLowerCase());
-    if (!u || u.password !== body.password) fail('E-posta veya şifre hatalı');
+    const idText = String(body.email || '').trim(), phone = normalizePhone(idText);
+    const u = idText.includes('@') ? d.users.find(x => x.email === idText.toLowerCase()) : phone ? d.users.find(x => x.phone === phone) : undefined;
+    if (!u || u.password !== body.password) fail('Giriş bilgileri hatalı');
     if (body.role !== undefined && (body.role === 'admin' ? u!.role === 'resident' : body.role !== u!.role)) fail(u!.role === 'resident' ? 'Bu hesap bir sakin hesabıdır. Sakin girişini seçin.' : 'Bu hesap bir yönetici hesabıdır. Yönetici girişini seçin.');
-    localStorage.setItem(SESSION, String(u!.id)); return { ok: true };
+    return u!.phone ? challenge('login', u!.phone, { userId: u!.id }) : start(u!);
+  }
+  if (kind === 'register') {
+    const first = String(body.firstName || '').trim(), last = String(body.lastName || '').trim(), phone = normalizePhone(body.phone);
+    if (!first || !last) fail('Adınızı ve soyadınızı girin');
+    if (!phone) fail('Cep telefonunuzu 05XX XXX XX XX biçiminde girin');
+    if (String(body.password || '').length < 8) fail('Şifre en az 8 karakter olmalı');
+    if (d.users.some(x => x.phone === phone)) fail('Bu telefonla açılmış bir hesap var. Giriş yapın.');
+    return challenge('register', phone, { name: first + ' ' + last, password: body.password });
+  }
+  if (kind === 'verify' || kind === 'resend') {
+    const o = (d.otps || []).find(x => x.id === body.challenge && x.expires > Date.now());
+    if (!o) fail('Kodun süresi doldu. Yeniden deneyin.');
+    d.otps = (d.otps || []).filter(x => x.id !== o!.id);
+    if (kind === 'resend') return challenge(o!.purpose, o!.phone, o!.payload);
+    if (String(body.code) !== o!.code) {
+      if (++o!.attempts >= OTP_MAX_ATTEMPTS) { save(); fail('Çok fazla hatalı kod. Baştan başlayın.'); }
+      d.otps.push(o!); save(); fail(`Kod hatalı. ${OTP_MAX_ATTEMPTS - o!.attempts} deneme hakkınız kaldı.`);
+    }
+    if (o!.purpose === 'login') { const x = d.users.find(y => y.id === o!.payload.userId); if (!x) fail('Hesap bulunamadı'); save(); return start(x!); }
+    if (d.users.some(x => x.phone === o!.phone)) fail('Bu telefonla açılmış bir hesap var. Giriş yapın.');
+    const match = d.records.units.filter(x => normalizePhone(x.phone) === o!.phone);
+    const unit = match.length === 1 && !d.users.some(x => x.role === 'resident' && x.unit === match[0].unit) ? match[0].unit : '';
+    const nu: User = { id: d.nextId++, email: '', name: o!.payload.name, role: 'resident', unit, buildings: '', password: o!.payload.password, phone: o!.phone };
+    d.users.push(nu); save(); return start(nu, { unit });
   }
   const user = d.users.find(x => String(x.id) === (localStorage.getItem(SESSION) || ''));
   if (kind === 'logout') { localStorage.removeItem(SESSION); return { ok: true }; }
@@ -56,7 +90,7 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
   if (kind === 'state') return JSON.parse(JSON.stringify(buildState(u, data())));
   if (kind === 'password') {
     if (body.current !== u.password) fail('Mevcut şifre hatalı');
-    if (String(body.next || '').length < 12) fail('Yeni şifre en az 12 karakter olmalı');
+    if (String(body.next || '').length < 8) fail('Yeni şifre en az 8 karakter olmalı');
     u.password = body.next; save(); return { ok: true };
   }
   if (u.role === 'resident' && !(kind === 'requests' && method === 'POST')) fail('Bu işlem için yönetici yetkisi gerekiyor');
@@ -81,19 +115,47 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
     }
     save(); return { ok: true, created, skipped };
   }
+  if (kind === 'units' && idText === 'import' && method === 'POST') {
+    const code = String(body.building || '');
+    if (!ctx.buildings.some((x: Row) => x.code === code)) fail('Bina seçin');
+    if (!ctx.inScope(code)) outOfScope();
+    if (!Array.isArray(body.rows) || !body.rows.length || body.rows.length > 2000) fail('Listede satır bulunamadı (en fazla 2000 satır)');
+    const existingUnits = ctx.units.filter((x: Row) => buildingCodeOf(x) === code);
+    const { items, valid } = validateImport(body.rows, { building: code, existingUnits, defaultDues: existingUnits[0]?.dues || 0 });
+    for (const it of valid) if (ctx.units.some((x: Row) => buildingCodeOf(x) !== code && x.unit === it.unit)) it.errors.push(it.unit + ' başka bir binada kayıtlı');
+    let created = 0, updated = 0;
+    for (const it of valid.filter((i: any) => !i.errors.length)) {
+      const row = importedUnit(it, code);
+      if (it.id) { d.records.units = d.records.units.map(r => (r.id === it.id ? { ...r, ...row } : r)); updated++; }
+      else { d.records.units.push({ id: d.nextId++, ...row, legalStatus: 'Otomatik' }); created++; }
+    }
+    save(); return { ok: true, created, updated, errors: items.filter((i: any) => i.errors.length).map((i: any) => ({ line: i.line, unit: i.unit, errors: i.errors })) };
+  }
   if (kind === 'users') {
     if (method === 'POST') {
-      if (!body.name || !/^\S+@\S+\.\S+$/.test(body.email || '') || String(body.password || '').length < 12) fail('Ad, geçerli e-posta ve en az 12 karakterli şifre girin');
+      const email = String(body.email || '').trim().toLowerCase(), phone = normalizePhone(body.phone);
+      body.name = String(body.name || [body.firstName, body.lastName].filter(Boolean).join(' ')).trim();
+      if (!body.name) fail('Ad soyad girin');
+      if (!email && !phone) fail('Cep telefonu veya e-posta girin');
+      if (body.phone && !phone) fail('Cep telefonu 05XX XXX XX XX biçiminde olmalı');
+      if (email && !/^\S+@\S+\.\S+$/.test(email)) fail('Geçerli bir e-posta girin');
+      if (String(body.password || '').length < 8) fail('İlk şifre en az 8 karakter olmalı');
+      if (phone && d.users.some(x => x.phone === phone)) fail('Bu telefon zaten kayıtlı');
       if (u.role !== 'admin' && body.role !== 'resident') fail('Bina yöneticileri yalnızca sakin hesabı açabilir');
       if (body.role === 'resident' && !ctx.units.some((x: Row) => x.unit === body.unit)) fail('Sakin için kayıtlı bir daire seçin');
       if (body.role === 'resident' && !ctx.inScope(ctx.unitBuilding.get(body.unit))) outOfScope();
       const managed = (Array.isArray(body.buildings) ? body.buildings : []).filter(Boolean);
       if (body.role === 'manager' && !managed.length) fail('Bina yöneticisi için en az bir bina seçin');
-      if (d.users.some(x => x.email === body.email.toLowerCase())) fail('Bu e-posta zaten kayıtlı');
-      d.users.push({ id: d.nextId++, email: body.email.toLowerCase(), name: body.name, role: body.role, unit: body.role === 'resident' ? body.unit : '', buildings: body.role === 'manager' ? managed.join(',') : '', password: body.password });
+      if (email && d.users.some(x => x.email === email)) fail('Bu e-posta zaten kayıtlı');
+      d.users.push({ id: d.nextId++, email, phone, name: String(body.name).trim(), role: body.role, unit: body.role === 'resident' ? body.unit : '', buildings: body.role === 'manager' ? managed.join(',') : '', password: body.password });
     } else if (method === 'PATCH') {
-      if (u.role !== 'admin') adminOnly();
       const t = d.users.find(x => x.id === id); const managed = (body.buildings || []).filter(Boolean);
+      if (t && t.role === 'resident') {
+        if (!ctx.units.some((x: Row) => x.unit === body.unit)) fail('Kayıtlı bir daire seçin');
+        if (!ctx.inScope(ctx.unitBuilding.get(body.unit)) || (t.unit && !ctx.inScope(ctx.unitBuilding.get(t.unit)))) outOfScope();
+        t.unit = body.unit; save(); return { ok: true };
+      }
+      if (u.role !== 'admin') adminOnly();
       if (!t || t.role !== 'manager' || !managed.length) fail('Bina yöneticisi için en az bir bina seçin');
       t!.buildings = managed.join(',');
     } else if (method === 'DELETE') {

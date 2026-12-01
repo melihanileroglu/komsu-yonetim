@@ -160,3 +160,28 @@ test('Mobil uygulama: Bearer token, CORS ve çerezsiz oturum',async()=>{
  assert.equal((await fetch(base+'logout',{method:'POST',headers:auth})).status,200);
  assert.equal((await fetch(base+'state',{headers:auth})).status,401);
 });
+test('Telefonla hesap açma, SMS kodu, iki adımlı giriş ve daireye bağlanma',async()=>{
+ cookie='';
+ let r=await call('login','POST',{email:'yonetici@komsu.local',password:'Yeni-sifre-1928-abc'});cookie=r.headers.get('set-cookie').split(';')[0];
+ // Excel listesiyle gelen daire: telefon bu daireyi eşleştirecek
+ r=await call('units/import','POST',{building:'A',rows:[{line:2,firstName:'Zehra',lastName:'Kayseri',unitNo:'31',tc:'10000000146',phone:'0532 111 22 33',type:'Kiracı',dues:'2.250'},{line:3,firstName:'Hatalı',lastName:'Satır',unitNo:'32',tc:'12345678901'}]});
+ assert.equal(r.status,200);let j=await r.json();assert.equal(j.created,1);assert.equal(j.errors.length,1);assert.match(j.errors[0].errors[0],/kimlik/);
+ let s=await(await call('state')).json();const unit=s.units.find(u=>u.unit==='A-31');assert.equal(unit.name,'Zehra Kayseri');assert.equal(unit.dues,2250);assert.equal(unit.phone,'0 532 111 22 33');
+ // aynı liste tekrar yüklenince günceller
+ j=await(await call('units/import','POST',{building:'A',rows:[{line:2,firstName:'Zehra',lastName:'Kayseri Yılmaz',unitNo:'A-31',phone:'05321112233'}]})).json();assert.equal(j.updated,1);
+ cookie='';
+ assert.equal((await call('register','POST',{firstName:'Zehra',lastName:'K',phone:'123',password:'uzun-sifre-1'})).status,400);
+ r=await call('register','POST',{firstName:'Zehra',lastName:'Kayseri',phone:'+90 532 111 22 33',password:'zehra-sifre-1'});j=await r.json();
+ assert.equal(r.status,200);assert.ok(j.twoFactor);assert.match(j.phone,/\*\*\*/);assert.match(j.devCode,/^\d{6}$/);
+ const wrong=j.devCode==='000000'?'111111':'000000';
+ r=await call('verify','POST',{challenge:j.challenge,code:wrong});assert.equal(r.status,400);
+ r=await call('verify','POST',{challenge:j.challenge,code:j.devCode});assert.equal(r.status,200);assert.equal((await r.json()).unit,'A-31');cookie=r.headers.get('set-cookie').split(';')[0];
+ s=await(await call('state')).json();assert.equal(s.user.role,'resident');assert.equal(s.account.unit,'A-31');
+ // kod bir kez kullanılır
+ assert.equal((await call('verify','POST',{challenge:j.challenge,code:j.devCode})).status,400);
+ cookie='';
+ // telefonla giriş iki adımlıdır
+ r=await call('login','POST',{email:'0532 111 22 33',password:'zehra-sifre-1'});j=await r.json();assert.ok(j.twoFactor);assert.equal(r.headers.get('set-cookie'),null);
+ r=await call('verify','POST',{challenge:j.challenge,code:j.devCode});assert.equal(r.status,200);
+ assert.equal((await call('register','POST',{firstName:'Başka',lastName:'Kişi',phone:'05321112233',password:'baska-sifre-1'})).status,409);
+});

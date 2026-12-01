@@ -7,14 +7,22 @@ export const DEMO_PASSWORD = 'Demo-komsu-2026';
 const FIRST = ['Ayşe', 'Mehmet', 'Fatma', 'Ahmet', 'Zeynep', 'Mustafa', 'Elif', 'Ali', 'Emine', 'Hüseyin', 'Merve', 'Hasan', 'Esra', 'İbrahim', 'Büşra', 'Murat', 'Selin', 'Burak', 'Derya', 'Emre', 'Gizem', 'Kemal', 'Hande', 'Serkan', 'Nur', 'Oğuz', 'Ceren', 'Tolga', 'Pınar', 'Volkan', 'Ebru', 'Cem', 'Sevgi', 'Kaan', 'Damla', 'Onur', 'Melis', 'Barış', 'İrem', 'Gökhan'];
 const LAST = ['Yılmaz', 'Kaya', 'Demir', 'Şahin', 'Çelik', 'Yıldız', 'Yıldırım', 'Öztürk', 'Aydın', 'Özdemir', 'Arslan', 'Doğan', 'Kılıç', 'Aslan', 'Çetin', 'Kara', 'Koç', 'Kurt', 'Özkan', 'Şimşek', 'Polat', 'Erdoğan', 'Güneş', 'Aksoy', 'Tekin', 'Bulut', 'Korkmaz', 'Ateş', 'Karaca', 'Uçar'];
 
+// Kurgusal ama kontrol hanesi geçerli T.C. kimlik numarası (gerçek bir kişiye ait değildir; daireden türetilir).
+function demoTc(seedText) {
+  let h = 2166136261; for (const ch of seedText) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const r = rng(h >>> 0); const n = [1 + Math.floor(r() * 9), ...Array.from({ length: 8 }, () => Math.floor(r() * 10))];
+  const d10 = (((n[0] + n[2] + n[4] + n[6] + n[8]) * 7 - (n[1] + n[3] + n[5] + n[7])) % 10 + 10) % 10;
+  const d11 = (n.reduce((a, b) => a + b, 0) + d10) % 10;
+  return [...n, d10, d11].join('');
+}
 // Deterministic pseudo random numbers (mulberry32) so the demo is reproducible.
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-// Yerleşkeler (kurgusal adlar, İstanbul'da temsili konumlar).
+// Yerleşkeler (kurgusal adlar, Kayseri'de temsili konumlar).
 const SITES = [
-  { name: 'Güneş Evleri Sitesi', type: 'Site', address: 'Barbaros Mah. Begonya Sk. No: 12', district: 'Ataşehir', city: 'İstanbul', phone: '0 216 555 10 20', lat: 40.99232, lng: 29.12441 },
-  { name: 'Lale Apartmanı', type: 'Apartman', address: 'Caferağa Mah. Moda Cd. No: 48', district: 'Kadıköy', city: 'İstanbul', phone: '0 216 555 30 40', lat: 40.98622, lng: 29.02698 },
-  { name: 'Çınar Konutları', type: 'Site', address: 'Adnan Kahveci Mah. Çınar Sk. No: 7', district: 'Beylikdüzü', city: 'İstanbul', phone: '0 212 555 50 60', lat: 41.00081, lng: 28.64362 },
+  { name: 'Güneş Evleri Sitesi', type: 'Site', address: 'Mevlana Mah. Begonya Sk. No: 12', district: 'Talas', city: 'Kayseri', phone: '0 352 555 10 20', lat: 38.69402, lng: 35.55168 },
+  { name: 'Lale Apartmanı', type: 'Apartman', address: 'Alpaslan Mah. Lale Sk. No: 48', district: 'Melikgazi', city: 'Kayseri', phone: '0 352 555 30 40', lat: 38.71471, lng: 35.51288 },
+  { name: 'Çınar Konutları', type: 'Site', address: 'Erciyesevler Mah. Çınar Sk. No: 7', district: 'Kocasinan', city: 'Kayseri', phone: '0 352 555 50 60', lat: 38.74102, lng: 35.46431 },
 ];
 // site: index in SITES. A/B/C come first so the original demo accounts stay the same.
 const BUILDINGS = [
@@ -80,7 +88,7 @@ export function buildDemo(today = new Date().toLocaleDateString('sv-SE', { timeZ
       const amount = dues + (big ? 500 : 0);
       const name = personName();
       const profile = profileFor();
-      records.units.push({ name, unit, building: b.code, type: rand() < 0.3 ? 'Kiracı' : 'Ev sahibi', phone: `0 5${30 + Math.floor(rand() * 20)} ${100 + Math.floor(rand() * 900)} ${pad(Math.floor(rand() * 100))} ${pad(Math.floor(rand() * 100))}`, dues: amount, legalStatus: 'Otomatik', profile });
+      records.units.push({ name, unit, building: b.code, type: rand() < 0.3 ? 'Kiracı' : 'Ev sahibi', phone: `0 5${30 + Math.floor(rand() * 20)} ${100 + Math.floor(rand() * 900)} ${pad(Math.floor(rand() * 100))} ${pad(Math.floor(rand() * 100))}`, dues: amount, tc: demoTc(unit), legalStatus: 'Otomatik', profile });
 
       const unpaidFrom = profile === 'tolerans' ? 'last-past' : profile === 'ihtar' ? 'm-2' : profile === 'icra' ? 'm-5' : null;
       const dueList = periods.filter(past);
@@ -120,7 +128,7 @@ export function buildDemo(today = new Date().toLocaleDateString('sv-SE', { timeZ
   const notes = { 'İcra takibi': 'Avukata devredildi', 'Takip dışı': 'Ödeme planı yapıldı' };
   // Demo sakin hesapları A Blok'tan seçilir (A Blok kurallarıyla profiller beklenen aşamaya düşer).
   for (const profile of ['duzenli', 'avans', 'ihtar', 'icra']) {
-    for (const u of records.units.filter(u => u.building === 'A' && u.profile === profile && u.legalStatus === 'Otomatik').slice(0, 2)) residents.push({ name: u.name, unit: u.unit, profile });
+    for (const u of records.units.filter(u => u.building === 'A' && u.profile === profile && u.legalStatus === 'Otomatik').slice(0, 2)) residents.push({ name: u.name, unit: u.unit, phone: u.phone, profile });
   }
   for (const u of records.units) { if (notes[u.legalStatus]) u.note = notes[u.legalStatus]; delete u.profile; }
 
@@ -132,8 +140,8 @@ export function buildDemo(today = new Date().toLocaleDateString('sv-SE', { timeZ
     const slug = sp.name.toLocaleLowerCase('tr').replace(/[^a-zçğıöşü]+/g, '').slice(0, 14).replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ş/g, 's').replace(/ü/g, 'u');
     records.suppliers.push({
       ref: '@' + sp.key, name: sp.name, category: sp.category, contactName: sp.contactName,
-      phone: `0 ${i % 2 ? 216 : 212} 555 ${pad(10 + i * 3)} ${pad(20 + i * 7)}`, email: `info@${slug}.example`, website: `www.${slug}.example`,
-      address: `${pick(['Merkez', 'Yenimahalle', 'Cumhuriyet', 'Atatürk'])} Mah. Sanayi Cd. No: ${10 + i}, İstanbul`,
+      phone: `0 352 555 ${pad(10 + i * 3)} ${pad(20 + i * 7)}`, email: `info@${slug}.example`, website: `www.${slug}.example`,
+      address: `${pick(['Organize Sanayi', 'Kocasinan', 'Cumhuriyet', 'Melikgazi'])} Mah. Sanayi Cd. No: ${10 + i}, Kayseri`,
       taxOffice: pick(['Kozyatağı', 'Kadıköy', 'Beylikdüzü', 'Şişli', 'Ümraniye']), taxNumber: digits(10), iban: 'TR' + digits(24),
       buildings: sp.b, monthlyFee: sp.monthlyFee, contractStart: sp.start !== undefined ? monthShift(sp.start) : '', contractEnd: sp.end !== undefined ? monthEnd(sp.end) : '',
       rating: sp.rating, status: sp.status || 'Aktif', notes: sp.status === 'Pasif' ? 'Hizmet kalitesi düşük olduğu için sözleşme yenilenmedi.' : '',
@@ -198,14 +206,14 @@ export function buildDemo(today = new Date().toLocaleDateString('sv-SE', { timeZ
 
 /** Demo accounts: one general admin, a manager per yerleşke/blok and residents in different situations. */
 export function demoUsers(residents, adminEmail = 'admin@komsu.local') {
-  const users = [{ email: adminEmail, name: 'Melih Yılmaz', role: 'admin', unit: '', buildings: '', label: 'Genel yönetici', note: 'tüm siteler ve apartmanlar' }];
+  const users = [{ email: adminEmail, name: 'Melih Anıl Eroğlu', phone: '5320003838', role: 'admin', unit: '', buildings: '', label: 'Genel yönetici', note: 'tüm siteler ve apartmanlar' }];
   for (const [email, name, codes, label] of [['yonetici.a@komsu.local', 'Canan Aydın', 'A', 'A Blok'], ['yonetici.b@komsu.local', 'Tarık Özkan', 'B', 'B Blok'], ['yonetici.c@komsu.local', 'Sibel Korkmaz', 'C', 'C Blok'], ['yonetici.lale@komsu.local', 'Kerem Lale', 'L', 'Lale Apartmanı'], ['yonetici.cinar@komsu.local', 'Derya Çınar', 'CN1,CN2', 'Çınar Konutları (2 blok)']])
-    users.push({ email, name, role: 'manager', unit: '', buildings: codes, label: 'Bina yöneticisi', note: 'yalnızca ' + label });
+    users.push({ email, name, phone: '53300038' + String(users.length).padStart(2, '0'), role: 'manager', unit: '', buildings: codes, label: 'Bina yöneticisi', note: 'yalnızca ' + label });
   const labels = { duzenli: 'düzenli ödüyor', ihtar: 'ihtar aşamasında', icra: 'icra takibinde', avans: 'avans ödemiş' };
   const counters = {};
   for (const r of residents) {
     counters[r.profile] = (counters[r.profile] || 0) + 1;
-    users.push({ email: `sakin.${r.profile}${counters[r.profile]}@komsu.local`, name: r.name, role: 'resident', unit: r.unit, buildings: '', label: 'Sakin', note: labels[r.profile] });
+    users.push({ email: `sakin.${r.profile}${counters[r.profile]}@komsu.local`, name: r.name, phone: String(r.phone || '').replace(/\D/g, '').replace(/^0/, ''), role: 'resident', unit: r.unit, buildings: '', label: 'Sakin', note: labels[r.profile] });
   }
   return users;
 }
