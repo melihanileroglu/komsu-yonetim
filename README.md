@@ -55,6 +55,16 @@ Canlı ortam için HTTPS reverse proxy, `NODE_ENV=production`, süreç yönetimi
 
 `Baslat.command` dosyasına çift tıklayın; ardından tarayıcıda http://127.0.0.1:3001 adresini açın. Bu çalışma alanında resmi Node.js 22.23.5 ARM64 çalışma ortamı `.runtime/` içinde hazırlandı (SHA-256 doğrulandı). Derlenmiş `dist/` ve bağımlılıklar da yereldir. Terminal açık kaldığı sürece uygulama çalışır; durdurmak için Ctrl+C kullanın. `.runtime/` Mac ARM64 içindir, farklı sunucularda uygun Node.js sürümünü kurun.
 
+## Roller
+
+| Rol | Ne görür / yapar |
+| --- | --- |
+| **Genel yönetici** (`admin`) | Tüm binalar, tüm daireler ve muhasebe, site geneli giderler ve duyurular, personel, site ayarları. Bina ekler/siler, bina yöneticisi ve genel yönetici hesabı açar, yöneticilere bina atar. Genel bakışta bina bazlı özet görür. |
+| **Bina yöneticisi** (`manager`) | Yalnızca atandığı bina(lar): daireler, aidat/tahsilat, bina giderleri, borç takibi, talepler, bina duyuruları, demirbaşlar ve o binanın faiz/tolerans ayarı. Kendi binasındaki daireler için sakin hesabı açabilir. Site geneli giderleri ve duyuruları görür ama değiştiremez; personel listesi salt okunurdur. |
+| **Sakin** (`resident`) | Yalnızca kendi dairesi; site geneli ve kendi binasına ait duyurular. |
+
+Genel yönetici ve bina yöneticisi giriş ekranında **Yönetici girişi** ile girer. Kısıtlar sunucuda uygulanır: bina yöneticisinin isteğiyle başka binaya ait bir kayıt okunamaz veya değiştirilemez. Giderler, duyurular ve demirbaşlar bir binaya bağlanabilir ya da “Tüm site” olarak kaydedilebilir.
+
 ## Yönetici ve sakin arayüzleri
 
 Hesabın rolüne göre girişten sonra iki ayrı arayüz açılır:
@@ -77,7 +87,7 @@ npm run build
 npm run demo
 ```
 
-Adres: http://127.0.0.1:3003 · Mac'te `Demo.command` dosyasına çift tıklamak da yeterlidir. Demo ayrı bir `data-demo/` veritabanında çalışır ve her açılışta baştan oluşturulur. İçinde 3 bina (A: 36, B: 32, C: 40 daire) ve son 12 ayın aidat, tahsilat ve gider kayıtları vardır. Binaların kuralları farklıdır (A: 15 gün tolerans, aylık %5 · B: 10 gün, günlük %0,15 · C: 30 gün, yıllık %48). Daireler düzenli ödeyen, geç ama tolerans içinde ödeyen, avans yatırmış, kısmi ödemiş, tolerans süresinde, ihtar ve icra takibi aşamasında olanlar olarak dağıtılmıştır. Bir daire elle “Takip dışı” (ödeme planı), bir daire elle “İcra takibi” yapılmıştır. Tüm demo hesaplarının şifresi `Demo-komsu-2026`; hesaplar açılışta terminalde listelenir (yönetici: `yonetici@komsu.local`, sakinler: `sakin.duzenli1@komsu.local`, `sakin.avans1@…`, `sakin.ihtar1@…`, `sakin.icra1@…`). Tüm kişiler ve tutarlar kurgusaldır.
+Adres: http://127.0.0.1:3003 · Mac'te `Demo.command` dosyasına çift tıklamak da yeterlidir. Demo ayrı bir `data-demo/` veritabanında çalışır ve her açılışta baştan oluşturulur. İçinde 3 bina (A: 36, B: 32, C: 40 daire) ve son 12 ayın aidat, tahsilat ve gider kayıtları vardır. Binaların kuralları farklıdır (A: 15 gün tolerans, aylık %5 · B: 10 gün, günlük %0,15 · C: 30 gün, yıllık %48). Daireler düzenli ödeyen, geç ama tolerans içinde ödeyen, avans yatırmış, kısmi ödemiş, tolerans süresinde, ihtar ve icra takibi aşamasında olanlar olarak dağıtılmıştır. Bir daire elle “Takip dışı” (ödeme planı), bir daire elle “İcra takibi” yapılmıştır. Tüm demo hesaplarının şifresi `Demo-komsu-2026`; hesaplar açılışta terminalde listelenir (genel yönetici: `admin@komsu.local`, bina yöneticileri: `yonetici.a@komsu.local`, `yonetici.b@…`, `yonetici.c@…`, sakinler: `sakin.duzenli1@komsu.local`, `sakin.avans1@…`, `sakin.ihtar1@…`, `sakin.icra1@…`). Tüm kişiler ve tutarlar kurgusaldır.
 
 ## Gecikme faizi, tolerans ve icra takibi
 

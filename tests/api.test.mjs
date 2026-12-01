@@ -63,3 +63,47 @@ test('Bina kuralları, toplu aidat, borç takibi, silme ve şifre değiştirme',
  assert.equal((await call('buildings/'+a.id,'PATCH',{...a,interestRate:0})).status,403);
  assert.equal((await call('requests/1','DELETE')).status,403);
 });
+
+test('Bina yöneticisi yalnızca kendi binasını görür ve yönetir',async()=>{
+ let r=await call('login','POST',{email:'yonetici@komsu.local',password:'Yeni-sifre-1928-abc'});cookie=r.headers.get('set-cookie').split(';')[0];
+ assert.equal((await call('users','POST',{name:'B Yöneticisi',email:'b@example.com',password:'Bina-yonetici-1928',role:'manager',buildings:[]})).status,400);
+ assert.equal((await call('users','POST',{name:'B Yöneticisi',email:'b@example.com',password:'Bina-yonetici-1928',role:'manager',buildings:['B']})).status,200);
+ assert.equal((await call('announcements','POST',{title:'A duyurusu',description:'Yalnızca A',date:'2026-12-01',building:'A'})).status,200);
+ assert.equal((await call('announcements','POST',{title:'Site duyurusu',description:'Herkese',date:'2026-12-01',building:''})).status,200);
+ let s=await(await call('state')).json();const mgr=s.users.find(u=>u.email==='b@example.com');assert.deepEqual(mgr.buildings,['B']);
+ const bUnit=s.units.find(u=>u.unit==='B-08'),aUnit=s.units.find(u=>u.unit==='A-01');const bBld=s.buildings.find(b=>b.code==='B'),aBld=s.buildings.find(b=>b.code==='A');
+ // manager login through "Yönetici girişi"
+ r=await call('login','POST',{email:'b@example.com',password:'Bina-yonetici-1928',role:'admin'});assert.equal(r.status,200);cookie=r.headers.get('set-cookie').split(';')[0];
+ assert.equal((await call('login','POST',{email:'b@example.com',password:'Bina-yonetici-1928',role:'resident'})).status,403);
+ s=await(await call('state')).json();
+ assert.equal(s.user.role,'manager');assert.deepEqual(s.buildings.map(b=>b.code),['B']);
+ assert.ok(s.units.every(u=>u.unit.startsWith('B-')));assert.ok(Object.keys(s.accounts).every(u=>u.startsWith('B-')));
+ assert.ok(s.transactions.every(t=>t.type==='Gider'?(!t.building||t.building==='B'):t.unit.startsWith('B-')));
+ assert.ok(s.requests.every(q=>q.unit.startsWith('B-')));
+ assert.ok(s.announcements.some(a=>a.title==='Site duyurusu'));assert.ok(!s.announcements.some(a=>a.title==='A duyurusu'));
+ assert.ok(s.users.every(u=>u.id===s.user.id||u.role==='resident'));
+ // writes outside scope are refused
+ assert.equal((await call('units/'+aUnit.id,'PATCH',{...aUnit,dues:1})).status,403);
+ assert.equal((await call('units/'+bUnit.id,'PATCH',{...bUnit,building:'A'})).status,403);
+ assert.equal((await call('units/'+bUnit.id,'PATCH',{...bUnit,dues:2100})).status,200);
+ assert.equal((await call('transactions','POST',{title:'A tahsilat',type:'Tahsilat',amount:10,unit:'A-01'})).status,403);
+ assert.equal((await call('transactions','POST',{title:'B tahsilat',type:'Tahsilat',amount:10,unit:'B-08',date:'2026-12-01'})).status,200);
+ assert.equal((await call('transactions','POST',{title:'Site gideri',type:'Gider',amount:10,unit:'Ortak alan',building:''})).status,403);
+ assert.equal((await call('transactions','POST',{title:'B gideri',type:'Gider',amount:10,unit:'Ortak alan',building:'B'})).status,200);
+ assert.equal((await call('announcements','POST',{title:'Site',description:'x',building:''})).status,403);
+ assert.equal((await call('buildings/'+aBld.id,'PATCH',{...aBld,interestRate:1})).status,403);
+ assert.equal((await call('buildings/'+bBld.id,'PATCH',{...bBld,interestRate:2})).status,200);
+ assert.equal((await call('buildings','POST',{name:'Yeni',code:'Z',toleranceDays:1,enforcementDays:2,interestRate:0,interestPeriod:'Aylık'})).status,403);
+ assert.equal((await call('buildings/'+bBld.id,'DELETE')).status,403);
+ assert.equal((await call('staff','POST',{name:'x',title:'y'})).status,403);
+ assert.equal((await call('settings','POST',{siteName:'Başka'})).status,403);
+ assert.equal((await call('users','POST',{name:'Admin',email:'x@example.com',password:'Uzun-sifre-19281',role:'admin'})).status,403);
+ assert.equal((await call('users','POST',{name:'A Sakin',email:'as@example.com',password:'Uzun-sifre-19281',role:'resident',unit:'A-01'})).status,403);
+ assert.equal((await call('users','POST',{name:'B Sakin',email:'bs@example.com',password:'Uzun-sifre-19281',role:'resident',unit:'B-08'})).status,200);
+ const aResident=(await(await call('state')).json()).users.find(u=>u.email==='sakin@example.com');assert.equal(aResident,undefined);
+ const dues=await(await call('dues','POST',{period:'2027-05',dueDate:'2027-05-10',building:'Tümü'})).json();assert.equal(dues.created,1);
+ assert.equal((await call('dues','POST',{period:'2027-05',dueDate:'2027-05-10',building:'A'})).status,403);
+ // resident of A sees site-wide and A announcements only
+ r=await call('login','POST',{email:'sakin@example.com',password:'Sakin-password-1928'});cookie=r.headers.get('set-cookie').split(';')[0];
+ s=await(await call('state')).json();assert.ok(s.announcements.some(a=>a.title==='A duyurusu'));assert.ok(s.announcements.every(a=>!a.building||a.building==='A'));
+});

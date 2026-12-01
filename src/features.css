@@ -113,3 +113,10 @@ table.compact td small{display:block;margin-top:3px}
 .resident-policy{margin-bottom:24px}
 .resident-panel .resident-actions .secondary{font-size:12px}
 @media(max-width:800px){.resident-charts .chart,.resident-charts .meter,.resident-charts .resident-debt-stage{padding-inline:18px}}
+.role-pill{display:inline-block;border-radius:5px;padding:4px 8px;font-size:11px;font-weight:600}
+.role-pill.admin{background:#e9e6fb;color:#4b3c9e}.role-pill.manager{background:#e6f0fb;color:#2b5d9c}.role-pill.resident{background:#eef3ef;color:#4f6356}
+.building-checks{border:1px solid #dce5dd;border-radius:8px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px 22px}
+.building-checks legend{font-size:13px;color:#607465;font-weight:500;padding:0 6px}
+label.check{flex-direction:row;align-items:center;gap:8px;font-weight:500;color:#374b3e}
+label.check input{width:16px;height:16px;accent-color:#245c46;padding:0}
+.muted{color:#a1aaa3}
