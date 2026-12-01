@@ -1,0 +1,80 @@
+// Shared, storage-independent rules: account statements, role scoping and the state payload.
+// Used by the Node server and by the in-browser demo (GitHub Pages), so both behave the same.
+import { accountStatement } from './ledger.mjs';
+export const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Istanbul'});
+export const buildingCodeOf=u=>String(u?.building||String(u?.unit||'').split('-')[0]||'').trim();
+export const SITE_TYPES=['Site','Apartman'];
+export const SUPPLIER_CATEGORIES=['Asansör','Temizlik','Güvenlik','Bahçe / Peyzaj','Elektrik','Sıhhi tesisat','Isıtma / Doğalgaz','Jeneratör','Hidrofor / Su','Havuz','İlaçlama','Sigorta','Hukuk / İcra','Muhasebe','Malzeme','Diğer'];
+export const LEGAL_OVERRIDES=['Otomatik','Takip dışı','İhtar','İcra takibi'];
+export function accountFor(unitRow,buildings,transactions,sites=[]){
+ const building=buildings.find(b=>b.code===buildingCodeOf(unitRow));
+ const site=sites.find(x=>String(x.id)===String(building?.site));
+ const statement=accountStatement(transactions.filter(r=>r.unit===unitRow.unit&&r.type!=='Gider'),today(),building||{});
+ const override=LEGAL_OVERRIDES.includes(unitRow.legalStatus)?unitRow.legalStatus:'Otomatik';
+ // A manual stage only applies while there is an unpaid debt.
+ const legalStatus=override==='Otomatik'||statement.outstanding===0?statement.stage:override;
+ return {...statement,unit:unitRow.unit,name:unitRow.name,note:unitRow.note||'',building:building?.code||'',buildingName:building?.name||'',site:site?String(site.id):'',siteName:site?.name||'',legalOverride:override,legalStatus};
+}
+export const ROLES=['admin','manager','resident'];
+const ROLE_LABEL={admin:'genel yönetici',manager:'bina yöneticisi',resident:'sakin'};
+export const scopeOf=user=>user.role==='admin'?null:new Set(String(user.buildings||'').split(',').filter(Boolean));
+export function context(user,data){
+ const sites=data.sites,buildings=data.buildings,units=data.units;
+ const scope=scopeOf(user);
+ const inScope=code=>!scope||scope.has(code);
+ const unitBuilding=new Map(units.map(u=>[u.unit,buildingCodeOf(u)]));
+ const siteOfBuilding=new Map(buildings.map(b=>[b.code,String(b.site||'')]));
+ const siteBuildings=id=>buildings.filter(b=>String(b.site)===String(id)).map(b=>b.code);
+ /** {building, site} a record belongs to. Both empty means it concerns every yerleşke. */
+ const scopeOfRow=(kind,row)=>{
+  let building='';
+  if(kind==='buildings')building=row.code;
+  else if(kind==='units')building=buildingCodeOf(row);
+  else if(kind==='requests'||(kind==='transactions'&&row.type!=='Gider'))building=unitBuilding.get(row.unit)||'';
+  else if(kind==='sites')return {building:'',site:String(row.id??'')};
+  else building=String(row.building||'');
+  return {building,site:building?(kind==='buildings'?String(row.site||''):siteOfBuilding.get(building)||''):String(row.site||'')};
+ };
+ const visible=(kind,row)=>{
+  if(!scope||kind==='staff')return true;
+  if(kind==='suppliers')return (row.buildings||[]).some(c=>scope.has(c));
+  const {building,site}=scopeOfRow(kind,row);
+  if(building)return scope.has(building);
+  if(site)return siteBuildings(site).some(c=>scope.has(c));
+  return ['announcements','assets'].includes(kind)||(kind==='transactions'&&row.type==='Gider');
+ };
+ /** Managers write only records of their own buildings, or of a yerleşke whose buildings they all manage. */
+ const writable=(kind,row)=>{
+  if(!scope)return true;
+  if(kind==='staff')return false;
+  if(kind==='suppliers'){const b=row.buildings||[];return b.length>0&&b.every(c=>scope.has(c));}
+  const {building,site}=scopeOfRow(kind,row);
+  if(building)return scope.has(building);
+  if(site){const all=siteBuildings(site);return all.length>0&&all.every(c=>scope.has(c));}
+  return false;
+ };
+ return {sites,buildings,units,scope,inScope,unitBuilding,siteOfBuilding,siteBuildings,visible,writable};
+}
+export const userBuildings=u=>String(u.buildings||'').split(',').filter(Boolean);
+/** The /api/state payload for a user: every list filtered to what the role may see. */
+export function buildState(user,data){
+ const ctx=context(user,data);
+ const {buildings,units,sites}=ctx,transactions=data.transactions,list=k=>data[k]||[];
+ const siteName=data.siteName;
+ const userInfo={id:user.id,name:user.name,role:user.role,unit:user.unit,buildings:user.role==='admin'?buildings.map(b=>b.code):userBuildings(user)};
+ if(user.role==='resident'){
+ const unitRow=units.find(u=>u.unit===user.unit);
+ const building=unitRow?buildings.find(b=>b.code===buildingCodeOf(unitRow))||null:null;
+ const account=unitRow?accountFor(unitRow,buildings,transactions,sites):{...accountStatement([]),unit:user.unit,name:user.name,building:'',buildingName:'',site:'',siteName:'',legalOverride:'Otomatik',legalStatus:'Güncel'};
+ const site=sites.find(x=>String(x.id)===String(building?.site))||null;
+ // Residents see announcements for everyone, for their yerleşke and for their own building.
+ const forMe=a=>a.building?a.building===building?.code:(!a.site||String(a.site)===String(site?.id));
+ return {account,building,site,siteName:site?.name||siteName,users:[],user:userInfo,sites:[],buildings:[],units:unitRow?[unitRow]:[],requests:list('requests').filter(r=>r.unit===user.unit),transactions:transactions.filter(r=>r.unit===user.unit&&r.type!=='Gider'),announcements:list('announcements').filter(forMe),staff:[],assets:[],suppliers:[]};
+ }
+ const visibleUnits=units.filter(u=>ctx.visible('units',u));
+ const accounts=Object.fromEntries(visibleUnits.map(u=>[u.unit,accountFor(u,buildings,transactions,sites)]));
+ const order={admin:0,manager:1,resident:2};
+ const allUsers=data.users.map(u=>({id:u.id,email:u.email,name:u.name,role:u.role,unit:u.unit,buildings:userBuildings(u)})).sort((a,b)=>order[a.role]-order[b.role]||b.id-a.id);
+ const users=ctx.scope?allUsers.filter(u=>u.id===user.id||(u.role==='resident'&&ctx.scope.has(ctx.unitBuilding.get(u.unit)))):allUsers;
+ return {account:null,accounts,siteName,users,user:userInfo,sites:sites.filter(x=>ctx.visible('sites',x)).map(x=>({...x,buildingCount:ctx.siteBuildings(x.id).length})),buildings:buildings.filter(b=>ctx.visible('buildings',b)),units:visibleUnits,transactions:transactions.filter(t=>ctx.visible('transactions',t)),...Object.fromEntries(['requests','announcements','staff','assets','suppliers'].map(k=>[k,list(k).filter(r=>ctx.visible(k,r))]))};
+}

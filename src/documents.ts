@@ -2,6 +2,7 @@
 // Documents are rendered as standalone HTML and sent to the browser's print dialog, where the
 // user can print or choose "PDF olarak kaydet" as the destination. No external service is used.
 import { Account, Charge, Payment, amountInWords, currency, formatDate, periodName, policyText, today } from './finance';
+import { isNativeApp } from './api';
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -86,8 +87,26 @@ export function followUpHtml(siteName: string, items: { account: Account; charge
   return page(title, items.map(i => followUpBody(siteName, i.account, i.charges)).join(''));
 }
 
+/** In the iOS/Android app the document opens full screen first; printing / saving as PDF starts from there. */
+function previewDocument(html: string, fileName: string) {
+  const wrap = document.createElement('div');
+  wrap.className = 'doc-preview';
+  wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-label', fileName);
+  const bar = document.createElement('div'); bar.className = 'doc-preview-bar';
+  const close = document.createElement('button'); close.type = 'button'; close.className = 'secondary'; close.textContent = 'Kapat';
+  const print = document.createElement('button'); print.type = 'button'; print.className = 'primary'; print.textContent = 'Yazdır / PDF';
+  const title = document.createElement('b'); title.textContent = fileName;
+  bar.append(close, title, print);
+  const frame = document.createElement('iframe'); frame.title = fileName; frame.srcdoc = html;
+  wrap.append(bar, frame);
+  close.onclick = () => wrap.remove();
+  print.onclick = () => { const previous = document.title; document.title = fileName; frame.contentWindow?.focus(); frame.contentWindow?.print(); setTimeout(() => { document.title = previous; }, 1000); };
+  document.body.appendChild(wrap);
+}
+
 /** Opens the print dialog for a document. In the dialog, "PDF olarak kaydet" saves it as a PDF. */
 export function printDocument(html: string, fileName: string) {
+  if (isNativeApp()) return previewDocument(html, fileName);
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   Object.assign(frame.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0' });

@@ -86,6 +86,12 @@ Muhasebede borç veya tahsilat kaydederken ilgili dönemi (`YYYY-AA`) seçin. Bo
 
 Dönemi belirtilen tahsilat yalnızca o döneme uygulanır. Dönemi olmayan eski tahsilatlar en eski borçtan başlayarak dağıtılır. Artan tutar avans olarak ayrı gösterilir. Gecikme durumu yalnızca son ödeme tarihi girilmiş borçlar için hesaplanır. Makbuzlar yönetimin tahsilat kayıtlarından üretilir; banka dekontu yerine geçmez.
 
+## Mobil kullanım ve herkese açık demo
+
+Web arayüzü telefona uyumludur ve tarayıcıdan **Ana ekrana ekle** ile uygulama gibi kurulabilir (PWA). Sunucu, mobil uygulamalar için Bearer token ile giriş ve `capacitor://localhost` / `https://localhost` kökenlerine CORS izni sunar (`APP_ORIGINS` ile genişletilebilir); telefonların ağdan erişebilmesi için sunucuyu `HOST=0.0.0.0` ile başlatın, canlıda HTTPS kullanın.
+
+**Herkese açık demo (GitHub Pages):** `gh-pages` dalı, sunucusuz çalışan statik bir demodur: API tarayıcının içinde, sunucuyla aynı kurallarla (`server/core.mjs`, `server/ledger.mjs`) ve aynı kurgusal verilerle çalışır; değişiklikler yalnızca ziyaretçinin tarayıcısında saklanır. Üretmek için `KOMSU_DEMO=1 npm run build` (çıktı: `dist-demo/`).
+
 ## Demo
 
 Gerçek verilere dokunmadan denemek için:

@@ -16,3 +16,7 @@ data/
 *.key
 coverage/
 data-demo/
+dist-demo/
+# Mobil uygulama yerelde geliştiriliyor
+mobile/
+Demo-Telefon.command

@@ -1,5 +1,6 @@
 import http from 'node:http';
-import { accountStatement, normalizePolicy, INTEREST_PERIODS } from './ledger.mjs';
+import { normalizePolicy, INTEREST_PERIODS } from './ledger.mjs';
+import { today, buildingCodeOf, SITE_TYPES, SUPPLIER_CATEGORIES, LEGAL_OVERRIDES, ROLES, context, userBuildings, buildState } from './core.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes,scryptSync,timingSafeEqual} from 'node:crypto';
 import {mkdirSync,readFileSync,existsSync,statSync} from 'node:fs';
@@ -9,7 +10,6 @@ mkdirSync(process.env.DATA_DIR||path.join(root,'data'),{recursive:true});
 const db=new DatabaseSync(path.join(process.env.DATA_DIR||path.join(root,'data'),'komsu.sqlite'));
 db.exec(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,hash TEXT,salt TEXT,name TEXT,role TEXT,unit TEXT); CREATE TABLE IF NOT EXISTS records(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER,expires INTEGER); CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT); INSERT OR IGNORE INTO settings VALUES('siteName','Güneş Sitesi');`);
 if(!db.prepare('PRAGMA table_info(users)').all().some(c=>c.name==='buildings'))db.exec('ALTER TABLE users ADD COLUMN buildings TEXT');
-const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Istanbul'});
 const hashPassword=(pass,salt)=>scryptSync(pass,salt,64).toString('hex');
 if(!db.prepare('SELECT id FROM users LIMIT 1').get()){
  const salt=randomBytes(16).toString('hex');
@@ -21,7 +21,6 @@ if(!db.prepare('SELECT id FROM users LIMIT 1').get()){
 }
 const kinds=['sites','buildings','units','requests','transactions','announcements','staff','assets','suppliers'];
 const list=kind=>db.prepare('SELECT * FROM records WHERE kind=? ORDER BY id DESC').all(kind).map(r=>({id:r.id,...JSON.parse(r.data)}));
-const buildingCodeOf=u=>String(u?.building||String(u?.unit||'').split('-')[0]||'').trim();
 // Older databases have no building records: create one per unit prefix ("A-01" → "A").
 if(!list('buildings').length){
  const codes=[...new Set(list('units').map(buildingCodeOf).filter(Boolean))];
@@ -37,74 +36,30 @@ if(!list('sites').length){
  for(const b of list('buildings'))if(!b.site){const {id,...d}=b;update.run(JSON.stringify({...d,site:siteId}),id);}
  for(const kind of ['announcements','assets','transactions'])for(const r of list(kind))if((kind!=='transactions'||r.type==='Gider')&&!r.building&&r.site===undefined){const {id,...d}=r;update.run(JSON.stringify({...d,site:siteId}),id);}
 }
-const SITE_TYPES=['Site','Apartman'];
-const SUPPLIER_CATEGORIES=['Asansör','Temizlik','Güvenlik','Bahçe / Peyzaj','Elektrik','Sıhhi tesisat','Isıtma / Doğalgaz','Jeneratör','Hidrofor / Su','Havuz','İlaçlama','Sigorta','Hukuk / İcra','Muhasebe','Malzeme','Diğer'];
-const LEGAL_OVERRIDES=['Otomatik','Takip dışı','İhtar','İcra takibi'];
-function accountFor(unitRow,buildings,transactions,sites=[]){
- const building=buildings.find(b=>b.code===buildingCodeOf(unitRow));
- const site=sites.find(x=>String(x.id)===String(building?.site));
- const statement=accountStatement(transactions.filter(r=>r.unit===unitRow.unit&&r.type!=='Gider'),today(),building||{});
- const override=LEGAL_OVERRIDES.includes(unitRow.legalStatus)?unitRow.legalStatus:'Otomatik';
- // A manual stage only applies while there is an unpaid debt.
- const legalStatus=override==='Otomatik'||statement.outstanding===0?statement.stage:override;
- return {...statement,unit:unitRow.unit,name:unitRow.name,note:unitRow.note||'',building:building?.code||'',buildingName:building?.name||'',site:site?String(site.id):'',siteName:site?.name||'',legalOverride:override,legalStatus};
-}
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
 class BadRequest extends Error{}
 async function body(req){let data='';for await(const c of req){data+=c;if(data.length>65536)throw new BadRequest('İstek çok büyük');}try{return JSON.parse(data||'{}');}catch{throw new BadRequest('Geçersiz istek');}}
 const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 const validPeriod=v=>/^\d{4}-(0[1-9]|1[0-2])$/.test(v);
 const attempts=new Map();
+// Origins of the packaged mobile apps (Capacitor iOS: capacitor://localhost, Android: https://localhost).
+const APP_ORIGINS=['capacitor://localhost','https://localhost','http://localhost','ionic://localhost',...String(process.env.APP_ORIGINS||'').split(',').map(x=>x.trim()).filter(Boolean)];
 // Roles: 'admin' (genel yönetici, whole site), 'manager' (bina yöneticisi, only the buildings in
 // users.buildings), 'resident' (own unit only). Every read is filtered and every write is checked
 // against the caller's building scope on the server.
-const ROLES=['admin','manager','resident'];
-const ROLE_LABEL={admin:'genel yönetici',manager:'bina yöneticisi',resident:'sakin'};
-const scopeOf=user=>user.role==='admin'?null:new Set(String(user.buildings||'').split(',').filter(Boolean));
-function context(user){
- const sites=list('sites'),buildings=list('buildings'),units=list('units');
- const scope=scopeOf(user);
- const inScope=code=>!scope||scope.has(code);
- const unitBuilding=new Map(units.map(u=>[u.unit,buildingCodeOf(u)]));
- const siteOfBuilding=new Map(buildings.map(b=>[b.code,String(b.site||'')]));
- const siteBuildings=id=>buildings.filter(b=>String(b.site)===String(id)).map(b=>b.code);
- /** {building, site} a record belongs to. Both empty means it concerns every yerleşke. */
- const scopeOfRow=(kind,row)=>{
-  let building='';
-  if(kind==='buildings')building=row.code;
-  else if(kind==='units')building=buildingCodeOf(row);
-  else if(kind==='requests'||(kind==='transactions'&&row.type!=='Gider'))building=unitBuilding.get(row.unit)||'';
-  else if(kind==='sites')return {building:'',site:String(row.id??'')};
-  else building=String(row.building||'');
-  return {building,site:building?(kind==='buildings'?String(row.site||''):siteOfBuilding.get(building)||''):String(row.site||'')};
- };
- const visible=(kind,row)=>{
-  if(!scope||kind==='staff')return true;
-  if(kind==='suppliers')return (row.buildings||[]).some(c=>scope.has(c));
-  const {building,site}=scopeOfRow(kind,row);
-  if(building)return scope.has(building);
-  if(site)return siteBuildings(site).some(c=>scope.has(c));
-  return ['announcements','assets'].includes(kind)||(kind==='transactions'&&row.type==='Gider');
- };
- /** Managers write only records of their own buildings, or of a yerleşke whose buildings they all manage. */
- const writable=(kind,row)=>{
-  if(!scope)return true;
-  if(kind==='staff')return false;
-  if(kind==='suppliers'){const b=row.buildings||[];return b.length>0&&b.every(c=>scope.has(c));}
-  const {building,site}=scopeOfRow(kind,row);
-  if(building)return scope.has(building);
-  if(site){const all=siteBuildings(site);return all.length>0&&all.every(c=>scope.has(c));}
-  return false;
- };
- return {sites,buildings,units,scope,inScope,unitBuilding,siteOfBuilding,siteBuildings,visible,writable};
-}
-const userBuildings=u=>String(u.buildings||'').split(',').filter(Boolean);
 export const server=http.createServer(async(req,res)=>{try{
  const url=new URL(req.url,'http://localhost');
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','same-origin');
  if(url.pathname.startsWith('/api/')){
- if(!['GET','HEAD'].includes(req.method)&&req.headers.origin&&req.headers.origin!==`http://${req.headers.host}`&&req.headers.origin!==`https://${req.headers.host}`)return json(res,403,{error:'Geçersiz kaynak'});
- const token=(req.headers.cookie||'').match(/(?:^|; )session=([^;]+)/)?.[1];
+ // The iOS/Android app (Capacitor) calls the API from its own origin with a Bearer token.
+ const origin=req.headers.origin;
+ const appOrigin=!!origin&&APP_ORIGINS.includes(origin);
+ if(appOrigin){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization');res.setHeader('Access-Control-Allow-Methods','GET, POST, PATCH, DELETE, OPTIONS');res.setHeader('Access-Control-Max-Age','600');}
+ if(req.method==='OPTIONS'){if(!appOrigin)return json(res,403,{error:'Geçersiz kaynak'});res.writeHead(204);return res.end();}
+ const bearer=(req.headers.authorization||'').match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+ if(!['GET','HEAD'].includes(req.method)&&origin&&origin!==`http://${req.headers.host}`&&origin!==`https://${req.headers.host}`&&!(appOrigin&&(bearer||url.pathname==='/api/login')))return json(res,403,{error:'Geçersiz kaynak'});
+ // App requests authenticate only with the Bearer token, never with a cookie.
+ const token=appOrigin?bearer:(bearer||(req.headers.cookie||'').match(/(?:^|; )session=([^;]+)/)?.[1]);
  const user=token?db.prepare('SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE token=? AND expires>?').get(token,Date.now()):null;
  if(url.pathname==='/api/login'&&req.method==='POST'){
  const key=req.socket.remoteAddress;const a=attempts.get(key)||{n:0,time:Date.now()};if(Date.now()-a.time>600000){a.n=0;a.time=Date.now();}if(++a.n>20)return json(res,429,{error:'Çok fazla deneme. 10 dakika sonra tekrar deneyin.'});attempts.set(key,a);
@@ -113,28 +68,16 @@ export const server=http.createServer(async(req,res)=>{try{
  // "Yönetici girişi" (role=admin) serves both the general admin and building managers.
  if(b.role!==undefined&&(b.role==='admin'?u.role==='resident':b.role!==u.role))return json(res,403,{error:u.role==='resident'?'Bu hesap bir sakin hesabıdır. Sakin girişini seçin.':'Bu hesap bir yönetici hesabıdır. Yönetici girişini seçin.'});
  db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());
- const t=randomBytes(32).toString('hex');db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(t,u.id,Date.now()+86400000);res.setHeader('Set-Cookie',`session=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400${process.env.NODE_ENV==='production'?'; Secure':''}`);return json(res,200,{ok:true});}
+ const t=randomBytes(32).toString('hex');
+ // Mobile sessions last 30 days and the token is returned in the body (kept in the device's secure storage); web sessions use an HttpOnly cookie.
+ if(b.client==='mobile'){db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(t,u.id,Date.now()+30*86400000);return json(res,200,{ok:true,token:t,role:u.role});}
+ db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(t,u.id,Date.now()+86400000);res.setHeader('Set-Cookie',`session=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400${process.env.NODE_ENV==='production'?'; Secure':''}`);return json(res,200,{ok:true});}
  if(!user)return json(res,401,{error:'Oturum açmanız gerekiyor'});
  if(url.pathname==='/api/logout'){db.prepare('DELETE FROM sessions WHERE token=?').run(token);res.setHeader('Set-Cookie','session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');return json(res,200,{ok:true});}
- const ctx=context(user);
+ const ctx=context(user,{sites:list('sites'),buildings:list('buildings'),units:list('units')});
  if(url.pathname==='/api/state'){
- const {buildings,units,sites}=ctx,transactions=list('transactions');
- const siteName=db.prepare("SELECT value FROM settings WHERE key='siteName'").get().value;
- const userInfo={id:user.id,name:user.name,role:user.role,unit:user.unit,buildings:user.role==='admin'?buildings.map(b=>b.code):userBuildings(user)};
- if(user.role==='resident'){
- const unitRow=units.find(u=>u.unit===user.unit);
- const building=unitRow?buildings.find(b=>b.code===buildingCodeOf(unitRow))||null:null;
- const account=unitRow?accountFor(unitRow,buildings,transactions,sites):{...accountStatement([]),unit:user.unit,name:user.name,building:'',buildingName:'',site:'',siteName:'',legalOverride:'Otomatik',legalStatus:'Güncel'};
- const site=sites.find(x=>String(x.id)===String(building?.site))||null;
- // Residents see announcements for everyone, for their yerleşke and for their own building.
- const forMe=a=>a.building?a.building===building?.code:(!a.site||String(a.site)===String(site?.id));
- return json(res,200,{account,building,site,siteName:site?.name||siteName,users:[],user:userInfo,sites:[],buildings:[],units:unitRow?[unitRow]:[],requests:list('requests').filter(r=>r.unit===user.unit),transactions:transactions.filter(r=>r.unit===user.unit&&r.type!=='Gider'),announcements:list('announcements').filter(forMe),staff:[],assets:[],suppliers:[]});
- }
- const visibleUnits=units.filter(u=>ctx.visible('units',u));
- const accounts=Object.fromEntries(visibleUnits.map(u=>[u.unit,accountFor(u,buildings,transactions,sites)]));
- const allUsers=db.prepare("SELECT id,email,name,role,unit,buildings FROM users ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END, id DESC").all().map(u=>({...u,buildings:userBuildings(u)}));
- const users=ctx.scope?allUsers.filter(u=>u.id===user.id||(u.role==='resident'&&ctx.scope.has(ctx.unitBuilding.get(u.unit)))):allUsers;
- return json(res,200,{account:null,accounts,siteName,users,user:userInfo,sites:sites.filter(x=>ctx.visible('sites',x)).map(x=>({...x,buildingCount:ctx.siteBuildings(x.id).length})),buildings:buildings.filter(b=>ctx.visible('buildings',b)),units:visibleUnits,transactions:transactions.filter(t=>ctx.visible('transactions',t)),...Object.fromEntries(['requests','announcements','staff','assets','suppliers'].map(k=>[k,list(k).filter(r=>ctx.visible(k,r))]))});
+ const data={siteName:db.prepare("SELECT value FROM settings WHERE key='siteName'").get().value,users:db.prepare('SELECT id,email,name,role,unit,buildings FROM users').all(),transactions:list('transactions'),...Object.fromEntries(kinds.filter(k=>k!=='transactions').map(k=>[k,list(k)]))};
+ return json(res,200,buildState(user,data));
  }
  if(url.pathname==='/api/password'&&req.method==='POST'){
  const b=await body(req);
@@ -284,6 +227,9 @@ export const server=http.createServer(async(req,res)=>{try{
  }
  const rel=url.pathname==='/'?'index.html':decodeURIComponent(url.pathname).replace(/^\//,'');const dist=path.join(root,'dist');let file=path.resolve(dist,rel);if(!file.startsWith(dist+path.sep))return json(res,403,{error:'Erişim reddedildi'});if(!existsSync(file)||!statSync(file).isFile())file=path.join(dist,'index.html');
  if(!existsSync(file)){res.writeHead(503,{'Content-Type':'text/plain; charset=utf-8'});return res.end('Arayüz derlenmemiş. Önce "npm run build" çalıştırın.');}
- const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2'};res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream'});res.end(readFileSync(file));
+ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2','.webmanifest':'application/manifest+json','.json':'application/json'};
+ if(path.basename(file)==='sw.js')res.setHeader('Cache-Control','no-cache');res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream'});res.end(readFileSync(file));
  }catch(e){if(e instanceof BadRequest)return json(res,400,{error:e.message});console.error(e);json(res,500,{error:'İşlem tamamlanamadı. Lütfen tekrar deneyin.'});}});
-if(process.env.NODE_ENV!=='test')server.listen(Number(process.env.PORT||3001),'127.0.0.1',()=>console.log('Komşu: http://127.0.0.1:'+(process.env.PORT||3001)));
+// HOST=0.0.0.0 makes the server reachable from phones on the same network (use HTTPS in production).
+const HOST=process.env.HOST||'127.0.0.1';
+if(process.env.NODE_ENV!=='test')server.listen(Number(process.env.PORT||3001),HOST,()=>console.log('Komşu: http://'+(HOST==='0.0.0.0'?'127.0.0.1':HOST)+':'+(process.env.PORT||3001)+(HOST==='0.0.0.0'?' (ağdaki cihazlardan da erişilebilir)':'')));

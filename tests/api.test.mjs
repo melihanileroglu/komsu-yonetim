@@ -144,3 +144,19 @@ test('Site/apartman yapısı ve tedarikçiler: göç, kapsam ve doğrulama',asyn
  assert.equal((await call('sites/'+lale.id,'PATCH',{...s.sites[0],phone:'0 216 555 30 40'})).status,200);
  assert.equal((await call('sites','POST',{name:'Yeni',type:'Site'})).status,403);
 });
+
+test('Mobil uygulama: Bearer token, CORS ve çerezsiz oturum',async()=>{
+ const app='capacitor://localhost';
+ const pre=await fetch(base+'login',{method:'OPTIONS',headers:{Origin:app,'Access-Control-Request-Method':'POST'}});assert.equal(pre.status,204);assert.equal(pre.headers.get('access-control-allow-origin'),app);
+ assert.equal((await fetch(base+'login',{method:'OPTIONS',headers:{Origin:'https://evil.example'}})).status,403);
+ const r=await fetch(base+'login',{method:'POST',headers:{'Content-Type':'application/json',Origin:app},body:JSON.stringify({email:'sakin@example.com',password:'Sakin-password-1928',role:'resident',client:'mobile'})});
+ assert.equal(r.status,200);assert.equal(r.headers.get('set-cookie'),null);const {token,role}=await r.json();assert.match(token,/^[a-f0-9]{64}$/);assert.equal(role,'resident');
+ const auth={Authorization:'Bearer '+token,Origin:app};
+ const s=await(await fetch(base+'state',{headers:auth})).json();assert.equal(s.user.unit,'A-02');
+ assert.equal((await fetch(base+'requests',{method:'POST',headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({title:'Mobil talep',description:'Uygulamadan',status:'Yeni'})})).status,200);
+ // a cookie alone is not accepted from the app origin
+ const web=await call('login','POST',{email:'sakin@example.com',password:'Sakin-password-1928'});const c=web.headers.get('set-cookie').split(';')[0];
+ assert.equal((await fetch(base+'state',{headers:{Cookie:c,Origin:app}})).status,401);
+ assert.equal((await fetch(base+'logout',{method:'POST',headers:auth})).status,200);
+ assert.equal((await fetch(base+'state',{headers:auth})).status,401);
+});

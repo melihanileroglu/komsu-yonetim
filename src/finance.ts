@@ -62,9 +62,4 @@ export function amountInWords(amount: number) {
   return 'Yalnız ' + integerWords(lira) + ' Türk lirası' + (kurus ? ' ' + integerWords(kurus) + ' kuruş' : '') + '.';
 }
 
-export async function api(url: string, method = 'GET', body?: unknown) {
-  const r = await fetch('/api/' + url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-  const d = await r.json();
-  if (!r.ok) throw Error(d.error || 'Bağlantı hatası');
-  return d;
-}
+export { api } from './api';
