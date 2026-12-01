@@ -1,0 +1,115 @@
+/* Borç takibi, bina ayarları, makbuz/çıktı ve grafikler (yönetici ve sakin arayüzü ortak) */
+.stage-badge{display:inline-flex;align-items:center;gap:6px;border-radius:5px;padding:5px 8px;font-size:11px;font-weight:600;white-space:nowrap;border:1px solid transparent}
+.stage-badge>span{height:6px;width:6px;border-radius:50%;background:currentColor}
+.stage-badge.success{background:#eaf5ee;color:#25704a}
+.stage-badge.info{background:#eaf1fb;color:#2b5d9c}
+.stage-badge.warning{background:#fff4e0;color:#9a5b0b;border-color:#f3dcb2}
+.stage-badge.danger{background:#fdecea;color:#a3261b;border-color:#f6c9c3}
+.stage-badge.muted{background:#f1f3f1;color:#6c776f}
+td .stage-badge+small{display:block}
+.tone-success{background:#eaf5ee;color:#25704a}.tone-info{background:#eaf1fb;color:#2b5d9c}.tone-warning{background:#fff4e0;color:#9a5b0b}.tone-danger{background:#fdecea;color:#a3261b}.tone-muted{background:#f1f3f1;color:#6c776f}
+
+.heading-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.secondary{display:inline-flex;align-items:center;gap:6px}
+.secondary.big{padding:11px 15px;font-size:13px;color:#3e5a48;font-weight:600}
+.secondary:disabled,.primary:disabled{opacity:.5;cursor:not-allowed}
+.primary{display:inline-flex;align-items:center;gap:7px}
+.danger-button{display:inline-flex;align-items:center;gap:6px;background:#b42318;color:#fff;border:1px solid #b42318;border-radius:7px;padding:10px 14px;font-size:13px;font-weight:600}
+.danger-button:hover{background:#912018}
+.danger-text{color:#b42318!important;display:inline-flex;align-items:center;gap:6px}
+.delete-confirm{display:inline-flex;align-items:center;gap:10px;font-size:13px;color:#a3261b}
+.form-actions .spacer{flex:1}
+.row-actions{text-align:right}
+.row-actions .secondary{white-space:nowrap}
+.muted-note{color:#8b988e;font-size:13px;padding:12px 0}
+
+.stage-stats .stat{display:block;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit;transition:border-color .15s,box-shadow .15s}
+.stage-stats .stat:hover{border-color:#c9d8cd}
+.stage-stats .stat.selected{border-color:#347956;box-shadow:0 0 0 3px #e3efe7}
+.stage-stats .stat small{font-size:13px;color:#5f7166;font-weight:600}
+.policy-strip{display:flex;flex-wrap:wrap;gap:10px;margin:-8px 0 22px}
+.policy-strip span{background:#fff;border:1px solid #e3eae4;border-radius:8px;padding:8px 12px;font-size:12px;color:#6b7b70}
+.policy-strip b{color:#2e4a3a;margin-right:8px}
+.print-actions{display:inline-flex;gap:6px}
+.records td input[type=checkbox],.records th input[type=checkbox],.modal td input[type=checkbox],.modal th input[type=checkbox],.resident-panel input[type=checkbox]{width:16px;height:16px;accent-color:#245c46}
+
+.overdue-overview{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0 6px}
+.overdue-tile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;border-radius:9px;padding:14px;text-align:left;border:1px solid transparent}
+.overdue-tile span{font-size:12px;font-weight:600}
+.overdue-tile b{font-size:20px;font-family:Manrope,sans-serif;color:#23352f}
+.overdue-tile small{font-size:12px;color:#5f7166}
+
+.modal.wide{width:880px;max-width:100%}
+.account-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.account-summary div{background:#f6f9f7;border:1px solid #e3eae4;border-radius:9px;padding:12px 14px;font-size:12px;color:#6b7b70;display:flex;flex-direction:column;gap:4px}
+.account-summary b{font-size:18px;color:#23352f;font-family:Manrope,sans-serif}
+.account-status{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;border:1px solid #e3eae4;border-radius:9px;padding:12px 14px;margin-bottom:8px}
+.account-status>div{flex:1;min-width:240px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.account-status small{font-size:12px;color:#7a887f}
+.inline-label{font-size:12px;gap:4px}
+.inline-label select{padding:8px 10px;font-size:13px}
+.section-head{display:flex;justify-content:space-between;align-items:center;margin:22px 0 8px;gap:12px}
+.section-head h3{font-size:15px}
+table.compact td{padding:11px 10px}
+table.compact th{padding:10px}
+table.compact td small{display:block;margin-top:3px}
+.receipt-list>div{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #edf1eb}
+.receipt-list span b{display:block;font-size:13px;color:#2e4a3a}
+.receipt-list small{font-size:11px;color:#8b988e}
+.receipt-list strong{font-size:14px;color:#25704a}
+.receipt-icon{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;background:#eaf5ee;color:#25704a}
+
+.field-section{display:flex;align-items:center;gap:8px;font-size:13px;color:#2e4a3a;margin:6px 0 -6px;border-top:1px solid #edf1eb;padding-top:16px}
+.field-hint{font-size:11px;color:#8b988e;font-weight:400}
+.label-like{display:flex;flex-direction:column;gap:8px;font-size:13px;color:#607465;font-weight:500}
+.segmented{display:inline-flex;border:1px solid #dce5dd;border-radius:8px;padding:3px;background:#f6f9f7;gap:3px}
+.segmented button{flex:1;padding:8px 14px;border-radius:6px;background:transparent;font-size:13px;color:#607465}
+.segmented button.selected{background:#245c46;color:#fff;font-weight:600}
+.interest-preview{background:#f6f9f7;border:1px dashed #cfdcd3;border-radius:9px;padding:12px 14px;font-size:13px;color:#4f6356;line-height:1.55}
+.warn-text{display:flex;gap:8px;align-items:flex-start;color:#9a5b0b;margin-top:8px;font-size:12px}
+.warn-text svg{flex:none;margin-top:2px}
+.password-form{display:grid;gap:14px;margin:14px 0 26px;max-width:620px}
+.password-form .secondary{justify-self:start}
+
+@media(max-width:800px){
+ .overdue-overview,.account-summary{grid-template-columns:1fr 1fr}
+ .receipt-list>div{grid-template-columns:auto 1fr;}
+ .receipt-list strong,.receipt-list .print-actions{grid-column:2}
+ .heading-actions{justify-content:flex-start}
+}
+
+/* Grafikler (sakin portalı) */
+.resident-charts{display:grid;grid-template-columns:1.7fr 1fr;gap:20px;margin-top:20px}
+.chart{display:flex;flex-direction:column;gap:10px}
+.chart-legend{display:flex;gap:16px;font-size:12px;color:#5f7166}
+.chart-legend span,.chart-tooltip span{display:inline-flex;align-items:center;gap:6px}
+.chart-legend i,.chart-tooltip i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.chart-plot{position:relative}
+.chart-plot svg{width:100%;height:auto;display:block;overflow:visible}
+.chart-plot rect[tabindex]:focus{outline:none}
+.chart-axis{font-size:11px;fill:#8b988e;font-family:inherit}
+.chart-tooltip{position:absolute;top:0;transform:translateX(-50%);background:#fff;border:1px solid #dfe7e2;box-shadow:0 8px 24px #1a3a2b1f;border-radius:9px;padding:10px 12px;display:flex;flex-direction:column;gap:5px;font-size:12px;color:#4f6356;pointer-events:none;min-width:190px;z-index:2}
+.chart-tooltip b{color:#23352f;font-size:13px}
+.chart-tooltip em{font-style:normal;margin-left:auto;padding-left:14px;color:#23352f;font-weight:600}
+.meter{display:flex;flex-direction:column;gap:12px}
+.meter-head strong{font-size:34px;font-family:Manrope,sans-serif;color:#23352f;margin-right:8px}
+.meter-head span{font-size:13px;color:#6b7b70}
+.meter-track{height:12px;border-radius:6px;background:#edf1ee;overflow:hidden}
+.meter-track div{height:100%;background:#11744a;border-radius:6px}
+.meter-foot{display:flex;justify-content:space-between;font-size:12px;color:#6b7b70}
+.meter-foot b{color:#23352f}
+.meter small{font-size:11px;color:#8b988e}
+.resident-policy{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:#5f7166;background:#f6f9f7;border:1px solid #e3eae4;border-radius:10px;padding:12px 14px;margin-top:20px}
+.resident-policy svg{flex:none;margin-top:2px;color:#245c46}
+.resident-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.resident-debt-stage{margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:900px){.resident-charts{grid-template-columns:1fr}}
+.resident-days-late{display:block;font-size:11px;color:#9a5b0b;margin-top:4px}
+.resident-receipt-row{display:flex!important;justify-content:space-between;align-items:center;gap:10px;border-top:1px dashed #dfe7e2;padding-top:10px;margin-top:6px}
+.resident-charts .resident-panel{margin-bottom:0}
+.resident-charts .chart,.resident-charts .meter{padding:0 24px 24px}
+.resident-charts .resident-debt-stage{padding:0 24px 24px;margin-top:0}
+.resident-charts .chart-plot{overflow:visible}
+.resident-policy{margin-bottom:24px}
+.resident-panel .resident-actions .secondary{font-size:12px}
+@media(max-width:800px){.resident-charts .chart,.resident-charts .meter,.resident-charts .resident-debt-stage{padding-inline:18px}}

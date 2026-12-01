@@ -26,6 +26,12 @@ Geliştirme sırasında API için `npm start`, ayrı terminalde arayüz için `n
 - Manuel borçlandırma, tahsilat ve gider kayıtları; kasa özeti.
 - Panel içi duyurular, personel ve demirbaş/bakım kayıtları.
 - Listeleri filtrelenmiş halleriyle CSV olarak indirme.
+- Çoklu bina: her bina için ayrı tolerans süresi, icra takibi süresi ve gecikme faizi (günlük / aylık / yıllık).
+- Borç takibi ekranı: geciken borçlar **Tolerans süresinde → İhtar → İcra takibi** aşamalarına otomatik ayrılır; yönetici bir daireyi elle bir aşamaya alabilir veya takip dışı bırakabilir.
+- Seçilen borçlar için takip çıktısı (ihtarname / icra borç dökümü) ve her tahsilat için makbuz; yazdırma veya PDF olarak kaydetme.
+- Aylık aidatı tek tıkla tüm dairelere (veya bir binaya) borçlandırma; aynı dönem iki kez yazılmaz.
+- Kayıt ve kullanıcı silme (onaylı), şifre değiştirme.
+- Sakin portalında son 12 ayın borç/ödeme grafiği ve ödeme oranı göstergesi.
 - Mobil uyumlu görünüm, sunucuda kalıcı SQLite kayıtları.
 
 ## Doğrulama
@@ -41,7 +47,7 @@ API testleri geçici ve izole bir SQLite veritabanı kullanır.
 
 Referansın herkese açık ürün bilgileri incelenmiştir; `https://app.blokgorevlisi.com/request` ekranına erişilememiştir. Tasarım özgündür; referansın kapalı ekranlarının birebir kopyası değildir.
 
-Bu sürüm yerel çalışan bir ilk üründür. Banka/kart ödemesi, SMS/e-posta, dosya yükleme, otomatik aidat planlayıcı, çoklu site ve e-posta ile kullanıcı davet akışları dahil değildir. Tahsilat kaydı banka üzerinden para hareketi yapmaz; duyurular yalnızca panelde saklanır. Kullanıcılar ekranından yönetici veya sakin hesabı açılabilir. Sakinler yalnızca kendi daire kayıtlarını ve genel duyuruları görür, talep oluşturabilir. E-posta ile davet ve şifre sıfırlama henüz yoktur. İlk şifreyi güvenli şekilde paylaşın.
+Bu sürüm yerel çalışan bir ilk üründür. Banka/kart ödemesi, SMS/e-posta, dosya yükleme, zamanlanmış otomatik aidat, birden fazla site (bir site içinde birden çok bina desteklenir) ve e-posta ile kullanıcı davet akışları dahil değildir. Tahsilat kaydı banka üzerinden para hareketi yapmaz; duyurular yalnızca panelde saklanır. Kullanıcılar ekranından yönetici veya sakin hesabı açılabilir. Sakinler yalnızca kendi daire kayıtlarını ve genel duyuruları görür, talep oluşturabilir. E-posta ile davet ve şifre sıfırlama henüz yoktur. İlk şifreyi güvenli şekilde paylaşın.
 
 Canlı ortam için HTTPS reverse proxy, `NODE_ENV=production`, süreç yönetimi, düzenli veritabanı yedeği ve şifre yenileme süreci kurulmalıdır. Sunucu varsayılan olarak yalnızca 127.0.0.1 üzerinde dinler. Node.js/SQLite arka ucu Sites'ın Cloudflare Worker barındırma biçimiyle doğrudan uyumlu olmadığından bu sürüm Sites'a yayınlanmamıştır; Node.js destekleyen bir sunucu kullanılabilir veya veritabanı D1'e taşınabilir.
 
@@ -60,7 +66,21 @@ Sakin hesabı oluşturmak için yönetici olarak **Kullanıcılar → Kullanıc�
 
 Muhasebede borç veya tahsilat kaydederken ilgili dönemi (`YYYY-AA`) seçin. Borç için son ödeme tarihini, tahsilat için yöntemi de girin. Sakin aylık tabloda borçlandırma, ödenen, kalan ve durumu görür; ödeme geçmişinde her tahsilatın hangi dönemlere dağıtıldığını açabilir. Yıl/durum filtreleri ve CSV ekstre indirme kullanılabilir. Kayıtsız aylar “Kayıt yok” olarak gösterilir; gerçek ödeme sayılmaz.
 
-Dönemi belirtilen tahsilat yalnızca o döneme uygulanır. Dönemi olmayan eski tahsilatlar en eski borçtan başlayarak dağıtılır. Artan tutar avans olarak ayrı gösterilir. Gecikme durumu yalnızca son ödeme tarihi girilmiş borçlar için hesaplanır; otomatik faiz uygulanmaz. Ödeme detayları yönetimin tahsilat kayıtlarıdır, resmi makbuz veya banka dekontu değildir.
+Dönemi belirtilen tahsilat yalnızca o döneme uygulanır. Dönemi olmayan eski tahsilatlar en eski borçtan başlayarak dağıtılır. Artan tutar avans olarak ayrı gösterilir. Gecikme durumu yalnızca son ödeme tarihi girilmiş borçlar için hesaplanır. Makbuzlar yönetimin tahsilat kayıtlarından üretilir; banka dekontu yerine geçmez.
+
+## Gecikme faizi, tolerans ve icra takibi
+
+Kurallar **Binalar** ekranında, her bina için **Faiz ve tolerans** düğmesiyle ayarlanır:
+
+| Ayar | Anlamı |
+| --- | --- |
+| Tolerans süresi (gün) | Son ödeme tarihinden sonraki bu süre içinde faiz işlemez; borç “Tolerans süresinde” görünür. |
+| İcra takibi (gecikme günü) | Son ödeme tarihinden bu kadar gün geçince borç “İcra takibi” aşamasına geçer. Tolerans ile bu gün arasındaki borçlar “İhtar” aşamasındadır. |
+| Faiz oranı ve dönemi | Yüzde oran; günlük, aylık (30 gün) veya yıllık (365 gün) olarak seçilir. |
+
+Tolerans süresi aşıldığında faiz, kalan anapara üzerinden **son ödeme tarihinden bugüne** basit faizle hesaplanır (`anapara × oran × gün / dönem günü`). Faiz muhasebeye kayıt olarak yazılmaz; ekranlarda ve çıktılarda güncel tarih itibarıyla gösterilir. Eski veritabanlarında binalar daire numarasının ön ekinden (A-01 → A) otomatik oluşturulur ve faiz oranı 0 olarak başlar. Kat Mülkiyeti Kanunu (m. 20) aidat gecikmesi için aylık %5 gecikme tazminatı öngördüğünden, aylık karşılığı %5'i aşan oranlarda form uyarı verir; oranı yönetim planınıza göre belirleyin.
+
+**Takip çıktısı ve makbuz:** Borç takibi ekranında daireleri seçip toplu çıktı alınabilir; daire **Hesap** penceresinde dönem seçilerek tek dairenin dökümü, tahsilatlar için makbuz alınır. **Yazdır** ve **PDF kaydet** düğmeleri tarayıcının yazdırma penceresini açar; PDF için hedef olarak “PDF olarak kaydet” seçilir. Sakinler de kendi makbuzlarını ve seçtikleri dönemlerin borç dökümünü alabilir.
 
 Sol menü bağımsız kayar; hesap bilgisi ve açık **Çıkış yap** düğmesi alt bölümde sabit kalır. Mobil menülerde de aynı davranış korunur.
 

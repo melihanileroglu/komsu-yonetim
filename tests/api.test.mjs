@@ -29,3 +29,37 @@ test('Seçilen giriş türü hesabın rolüyle eşleşmelidir',async()=>{
  assert.equal((await call('login','POST',{email:'sakin@example.com',password:'Sakin-password-1928',role:'resident'})).status,200);
  assert.equal((await call('login','POST',{email:'yonetici@komsu.local',password:process.env.ADMIN_PASSWORD,role:'admin'})).status,200);
 });
+
+test('Bina kuralları, toplu aidat, borç takibi, silme ve şifre değiştirme',async()=>{
+ const login=await call('login','POST',{email:'yonetici@komsu.local',password:process.env.ADMIN_PASSWORD});cookie=login.headers.get('set-cookie').split(';')[0];
+ let s=await(await call('state')).json();
+ const a=s.buildings.find(b=>b.code==='A');assert.ok(a);
+ assert.equal((await call('buildings/'+a.id,'PATCH',{...a,toleranceDays:10,enforcementDays:5})).status,400);
+ assert.equal((await call('buildings/'+a.id,'PATCH',{...a,interestPeriod:'Haftalık'})).status,400);
+ assert.equal((await call('buildings/'+a.id,'PATCH',{...a,toleranceDays:'10',enforcementDays:'60',interestRate:'0.1',interestPeriod:'Günlük'})).status,200);
+ assert.equal((await call('buildings','POST',{name:'İkinci A',code:'a',toleranceDays:1,enforcementDays:2,interestRate:0,interestPeriod:'Aylık'})).status,409);
+ assert.equal((await call('buildings/'+a.id,'DELETE')).status,409);
+ // A-02 already has a 2026-11 charge due 2026-11-10 with 750 paid → 1250 remaining
+ s=await(await call('state')).json();const acc=s.accounts['A-02'];
+ assert.equal(acc.policy.interestPeriod,'Günlük');assert.ok(acc.maxDaysLate>10);assert.ok(['İhtar','İcra takibi'].includes(acc.legalStatus));assert.ok(acc.interest>0);
+ const unit=s.units.find(u=>u.unit==='A-02');
+ assert.equal((await call('units/'+unit.id,'PATCH',{...unit,legalStatus:'Takip dışı'})).status,200);
+ s=await(await call('state')).json();assert.equal(s.accounts['A-02'].legalStatus,'Takip dışı');
+ assert.equal((await call('units/'+unit.id,'DELETE')).status,409);
+ let r=await(await call('dues','POST',{period:'2027-03',dueDate:'2027-03-10',building:'Tümü'})).json();assert.equal(r.created,s.units.length);
+ r=await(await call('dues','POST',{period:'2027-03',dueDate:'2027-03-10',building:'Tümü'})).json();assert.equal(r.created,0);assert.equal(r.skipped,s.units.length);
+ assert.equal((await call('dues','POST',{period:'2027-13',dueDate:'2027-03-10'})).status,400);
+ s=await(await call('state')).json();const staff=s.staff[0];assert.equal((await call('staff/'+staff.id,'DELETE')).status,200);
+ s=await(await call('state')).json();assert.ok(!s.staff.some(x=>x.id===staff.id));
+ assert.equal((await call('users/'+s.user.id,'DELETE')).status,400);
+ assert.equal((await call('password','POST',{current:'yanlış',next:'Yeni-sifre-1928-abc'})).status,400);
+ assert.equal((await call('password','POST',{current:process.env.ADMIN_PASSWORD,next:'kısa'})).status,400);
+ assert.equal((await call('password','POST',{current:process.env.ADMIN_PASSWORD,next:'Yeni-sifre-1928-abc'})).status,200);
+ assert.equal((await call('login','POST',{email:'yonetici@komsu.local',password:'Yeni-sifre-1928-abc'})).status,200);
+ // resident sees own account with policy, cannot manage buildings or dues
+ const res=await call('login','POST',{email:'sakin@example.com',password:'Sakin-password-1928'});cookie=res.headers.get('set-cookie').split(';')[0];
+ s=await(await call('state')).json();assert.equal(s.building.code,'A');assert.equal(s.account.policy.toleranceDays,10);assert.equal(s.buildings.length,0);assert.equal(s.accounts,undefined);
+ assert.equal((await call('dues','POST',{period:'2027-04',dueDate:'2027-04-10'})).status,403);
+ assert.equal((await call('buildings/'+a.id,'PATCH',{...a,interestRate:0})).status,403);
+ assert.equal((await call('requests/1','DELETE')).status,403);
+});
