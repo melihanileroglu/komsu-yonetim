@@ -42,6 +42,30 @@ Geliştirme sırasında API için `npm start`, ayrı terminalde arayüz için `n
 - Sakin portalında son 12 ayın borç/ödeme grafiği ve ödeme oranı göstergesi.
 - Mobil uyumlu görünüm, sunucuda kalıcı SQLite kayıtları.
 
+## Mesajlar ve bina sohbeti
+
+WhatsApp benzeri sohbet ekranı: solda sohbet listesi (Tümü / Bina / Kişiler), sağda konuşma; gün ayraçları, okundu işareti, okunmamış sayacı. Her binanın bir **bina sohbeti** vardır: sakin yalnızca kendi binasının sohbetine, bina yöneticisi yönettiği binalarınkine, genel yönetici hepsine yazar. Adını rehberde gizleyen sakin, komşularına grup sohbetinde "Komşu" olarak görünür. Borç ve ödeme bilgisi sohbette hiç paylaşılmaz.
+
+## Bina gündemi fotoğrafları
+
+Sakin talep açarken en fazla **3 fotoğraf** ekleyebilir. Fotoğraf cihazda en uzun kenarı 1280 px olacak şekilde küçültülüp JPEG'e çevrilir (konum gibi EXIF bilgileri silinir). Sunucu yalnızca JPEG/PNG/WebP kabul eder; tür dosyanın ilk baytlarından anlaşılır, en fazla 1,5 MB. Fotoğrafı talebi açan daire ve yetkili yöneticiler görür; gündemde paylaşılan taleplerde aynı binadaki sakinler de görür.
+
+## 3B bina harita üzerinde
+
+Yerleşkenin koordinatı girildiyse 3B bina OpenStreetMap karolarının (yakınlık 19, ~240 m) üzerine oturtulur; "Harita zemini" kutusuyla kapatılabilir. Google Haritalar / Street View görüntüleri kullanım koşulları gereği kopyalanamadığı için açık kaynak OSM kullanılır.
+
+## Lisans paketleri
+
+Ücret yönetilen toplam daire sayısına göre kademelidir (yıllık, KDV hariç): Apartman ≤40 daire 6.000 ₺, Site ≤120 daire 12.000 ₺, Site Plus ≤250 daire 20.000 ₺, Kampüs ≤500 daire 40.000 ₺, Kurumsal 500+ daire başı 80 ₺. Paket `server/plans.mjs` içindedir; sınır aşılırsa daire ekleme ve toplu yükleme durur. Gerekçe: [docs/pazar-arastirmasi.md](docs/pazar-arastirmasi.md).
+
+## Güvenlik
+
+- Tarayıcı güvenlik başlıkları: Content-Security-Policy (yalnızca kendi betikleri), `frame-ancestors 'none'`, Permissions-Policy (kamera/mikrofon/konum kapalı), COOP/CORP, `nosniff`; production'da HSTS. Statik demo aynı politikayı `<meta>` ile alır.
+- Şifreler scrypt ile; oturum anahtarları veritabanında SHA-256 özetiyle saklanır (veritabanı sızsa bile oturum çalınamaz). Web oturumu HttpOnly + SameSite=Strict çerez, 24 saat.
+- Giriş denemeleri: IP başına 10 dakikada 30 başarısız deneme; ayrıca hesap başına 15 dakikada 8 hatalı şifreden sonra geçici kilit. Hesap yoksa da şifre özeti hesaplanır, yanıt süresinden hesabın varlığı anlaşılmaz.
+- Her istek sunucuda rol ve bina kapsamına göre denetlenir; istek gövdeleri boyut sınırlı; dosya sunumunda dizin dışına çıkma engellenir; fotoğraflar kendi kısıtlı CSP'leriyle sunulur.
+- Yönetim işlemleri (kayıt ekleme/düzenleme/silme, toplu yükleme, paket değişikliği) `audit` tablosuna kullanıcı, IP ve zamanla yazılır.
+
 ## Doğrulama
 
 ```sh
