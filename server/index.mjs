@@ -143,6 +143,15 @@ export const server=http.createServer(async(req,res)=>{try{
  db.prepare('DELETE FROM sessions WHERE user_id=? AND token<>?').run(user.id,token);
  return json(res,200,{ok:true});
  }
+ // Bina gündemi: aynı binadaki sakinler paylaşılan bir soruna "ben de yaşıyorum" der (oy açılır/kapanır).
+ const voteMatch=url.pathname.match(/^\/api\/requests\/(\d+)\/vote$/);
+ if(voteMatch&&req.method==='POST'){
+ const r=db.prepare("SELECT data FROM records WHERE id=? AND kind='requests'").get(Number(voteMatch[1]));const row=r&&JSON.parse(r.data);
+ const sameBuilding=row&&user.unit&&ctx.unitBuilding.get(row.unit)===ctx.unitBuilding.get(user.unit);
+ if(!row||!row.shared||(user.role==='resident'?!sameBuilding:!ctx.inScope(ctx.unitBuilding.get(row.unit))))return json(res,404,{error:'Gündem maddesi bulunamadı'});
+ const votes=new Set(row.votes||[]);votes.has(user.id)?votes.delete(user.id):votes.add(user.id);
+ db.prepare('UPDATE records SET data=? WHERE id=?').run(JSON.stringify({...row,votes:[...votes]}),Number(voteMatch[1]));return json(res,200,{ok:true,votes:votes.size,voted:votes.has(user.id)});
+ }
  if(user.role==='resident'&&!(url.pathname==='/api/requests'&&req.method==='POST'))return json(res,403,{error:'Bu işlem için yönetici yetkisi gerekiyor'});
  const adminOnly=()=>json(res,403,{error:'Bu işlem yalnızca genel yönetici tarafından yapılabilir'});
  const outOfScope=()=>json(res,403,{error:'Bu kayıt yönettiğiniz binalara ait değil'});
@@ -237,7 +246,7 @@ export const server=http.createServer(async(req,res)=>{try{
  db.prepare('DELETE FROM records WHERE id=? AND kind=?').run(Number(id),kind);return json(res,200,{ok:true});
  }
  if(req.method==='POST'||req.method==='PATCH'){
- const b=await body(req);delete b.id;if(user.role==='resident'){b.unit=user.unit;b.status='Yeni';b.assignee='Atanmadı';}const required={sites:['name','type'],suppliers:['name','category'],buildings:['name','code','site'],units:['name','unit','building'],requests:['title','description','status'],transactions:['title','type','amount'],announcements:['title','description'],staff:['name','title'],assets:['name','location']}[kind];
+ const b=await body(req);delete b.id;if(user.role==='resident'){if(!user.unit)return json(res,403,{error:'Hesabınız henüz bir daireye bağlanmadı'});b.unit=user.unit;b.status='Yeni';b.assignee='Atanmadı';b.shared=!!b.shared;b.votes=b.shared?[user.id]:[];}else if(kind==='requests'){b.shared=!!b.shared;b.votes=Array.isArray(existingRow?.votes)?existingRow.votes:[];}const required={sites:['name','type'],suppliers:['name','category'],buildings:['name','code','site'],units:['name','unit','building'],requests:['title','description','status'],transactions:['title','type','amount'],announcements:['title','description'],staff:['name','title'],assets:['name','location']}[kind];
  if(required.some(k=>b[k]===undefined||String(b[k]).trim()===''))return json(res,400,{error:'Zorunlu alanları doldurun'});
  if(['announcements','assets'].includes(kind)||(kind==='transactions'&&b.type==='Gider')){
  // Target: one building, one whole yerleşke ("site") or, with both empty, every yerleşke.
@@ -270,6 +279,7 @@ export const server=http.createServer(async(req,res)=>{try{
  }
  if(kind==='buildings'){
  b.name=String(b.name).trim();b.code=String(b.code).trim().toLocaleUpperCase('tr');b.site=String(b.site);
+ for(const [k,lo,hi] of [['floors',1,80],['perFloor',1,20]]){if(b[k]===''||b[k]==null){delete b[k];continue;}const n=Number(b[k]);if(!Number.isInteger(n)||n<lo||n>hi)return json(res,400,{error:k==='floors'?'Kat sayısı 1-80 arasında olmalı':'Kattaki daire sayısı 1-20 arasında olmalı'});b[k]=n;}
  if(!ctx.sites.some(x=>String(x.id)===b.site))return json(res,400,{error:'Binanın bağlı olduğu site / apartmanı seçin'});
  if(user.role==='manager'&&existingRow&&String(existingRow.site)!==b.site)return outOfScope();
  if(!/^[0-9A-ZÇĞİÖŞÜ]{1,10}$/.test(b.code))return json(res,400,{error:'Bina kodu harf ve rakamlardan oluşmalı (ör. A)'});

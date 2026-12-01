@@ -185,3 +185,17 @@ test('Telefonla hesap açma, SMS kodu, iki adımlı giriş ve daireye bağlanma'
  r=await call('verify','POST',{challenge:j.challenge,code:j.devCode});assert.equal(r.status,200);
  assert.equal((await call('register','POST',{firstName:'Başka',lastName:'Kişi',phone:'05321112233',password:'baska-sifre-1'})).status,409);
 });
+test('Bina gündemi: paylaşılan talep, oy ve sakin grafik verisi',async()=>{
+ cookie='';let r=await call('login','POST',{email:'yonetici@komsu.local',password:'Yeni-sifre-1928-abc'});cookie=r.headers.get('set-cookie').split(';')[0];
+ let s=await(await call('state')).json();const A=s.buildings.find(b=>b.code==='A');
+ assert.equal((await call('buildings/'+A.id,'PATCH',{...A,floors:9,perFloor:4})).status,200);
+ assert.equal((await call('buildings/'+A.id,'PATCH',{...A,perFloor:99})).status,400);
+ assert.equal((await call('transactions','POST',{title:'Asansör bakımı',type:'Gider',unit:'Ortak alan',amount:9000,date:new Date().toISOString().slice(0,10),building:'A'})).status,200);
+ cookie='';r=await call('login','POST',{email:'sakin@example.com',password:'Sakin-password-1928'});cookie=r.headers.get('set-cookie').split(';')[0];
+ assert.equal((await call('requests','POST',{title:'Asansör duruyor',description:'Sabahları duruyor',category:'Teknik bakım',priority:'Yüksek',shared:true,votes:[1,2,3]})).status,200);
+ s=await(await call('state')).json();
+ assert.ok(s.tower&&s.tower.floors>=1);assert.ok(s.expenses.some(e=>e.category==='Asansör'&&e.share>0));
+ const item=s.board.find(b=>b.title==='Asansör duruyor');assert.ok(item);assert.equal(item.votes,1);assert.ok(item.voted);assert.equal(item.unit,undefined);
+ r=await call('requests/'+item.id+'/vote','POST');assert.equal((await r.json()).votes,0);
+ r=await call('requests/'+item.id+'/vote','POST');assert.equal((await r.json()).voted,true);
+});

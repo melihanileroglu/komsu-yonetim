@@ -93,6 +93,14 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
     if (String(body.next || '').length < 8) fail('Yeni şifre en az 8 karakter olmalı');
     u.password = body.next; save(); return { ok: true };
   }
+  if (kind === 'requests' && url.endsWith('/vote') && method === 'POST') {
+    const row = d.records.requests.find(r => r.id === id);
+    const bOf = (unit: string) => d.records.units.find(x => x.unit === unit) && buildingCodeOf(d.records.units.find(x => x.unit === unit)!);
+    const ok = row && row.shared && (u.role === 'resident' ? !!u.unit && bOf(row.unit) === bOf(u.unit) : u.role === 'admin' || String(u.buildings).split(',').includes(bOf(row.unit) || ''));
+    if (!ok) fail('Gündem maddesi bulunamadı');
+    const votes = new Set<number>(row!.votes || []); votes.has(u.id) ? votes.delete(u.id) : votes.add(u.id);
+    row!.votes = [...votes]; save(); return { ok: true, votes: votes.size, voted: votes.has(u.id) };
+  }
   if (u.role === 'resident' && !(kind === 'requests' && method === 'POST')) fail('Bu işlem için yönetici yetkisi gerekiyor');
   const ctx = context(u, { sites: list('sites'), buildings: list('buildings'), units: list('units') });
   const adminOnly = () => fail('Bu işlem yalnızca genel yönetici tarafından yapılabilir');
@@ -181,7 +189,8 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
     d.records[kind] = rows.filter(r => r.id !== id); save(); return { ok: true };
   }
   const { id: _ignored, buildingCount: _count, ...rest } = body || {}; const b: Record<string, any> = rest;
-  if (u.role === 'resident') { b.unit = u.unit; b.status = 'Yeni'; b.assignee = 'Atanmadı'; }
+  if (u.role === 'resident') { if (!u.unit) fail('Hesabınız henüz bir daireye bağlanmadı'); b.unit = u.unit; b.status = 'Yeni'; b.assignee = 'Atanmadı'; b.shared = !!b.shared; b.votes = b.shared ? [u.id] : []; }
+  else if (kind === 'requests') { b.shared = !!b.shared; b.votes = existing?.votes || []; }
   const required: Record<string, string[]> = { sites: ['name', 'type'], suppliers: ['name', 'category'], buildings: ['name', 'code', 'site'], units: ['name', 'unit', 'building'], requests: ['title', 'description', 'status'], transactions: ['title', 'type', 'amount'], announcements: ['title', 'description'], staff: ['name', 'title'], assets: ['name', 'location'] };
   if (required[kind].some(k => b[k] === undefined || String(b[k]).trim() === '')) fail('Zorunlu alanları doldurun');
   if (['announcements', 'assets'].includes(kind) || (kind === 'transactions' && b.type === 'Gider')) { b.building = String(b.building || ''); b.site = b.building ? ctx.siteOfBuilding.get(b.building) || '' : String(b.site || ''); }
@@ -193,6 +202,7 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
     b.status = b.status === 'Pasif' ? 'Pasif' : 'Aktif';
   }
   if (kind === 'buildings') {
+    for (const [k, lo, hi] of [['floors', 1, 80], ['perFloor', 1, 20]] as const) { if (b[k] === '' || b[k] == null) { delete b[k]; continue; } const n = Number(b[k]); if (!Number.isInteger(n) || n < lo || n > hi) fail(k === 'floors' ? 'Kat sayısı 1-80 arasında olmalı' : 'Kattaki daire sayısı 1-20 arasında olmalı'); b[k] = n; }
     b.code = String(b.code).trim().toLocaleUpperCase('tr'); b.site = String(b.site);
     if (ctx.buildings.some((x: Row) => x.code === b.code && x.id !== id)) fail('Bu bina kodu zaten kullanılıyor');
     const t = Number(b.toleranceDays), e = Number(b.enforcementDays);
