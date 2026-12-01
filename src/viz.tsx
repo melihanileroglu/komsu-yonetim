@@ -86,8 +86,21 @@ function Box({ w, h, d, x, y, z, cls, faces = { f: true, b: true, l: true, r: tr
   </div>;
 }
 const Win = ({ tall, lit }: { tall?: boolean; lit?: boolean }) => <i className={'win' + (tall ? ' tall' : '') + (lit ? ' lit' : '')}><b /></i>;
+/** Binanın altına serilen OpenStreetMap zemini: konumun çevresindeki 4×4 karo (yakınlık 19, ~240 m), kuzey yukarıda. */
+const GZ = 19, GT = 256, GN = 4;
+function MapGround({ lat, lng }: { lat: number; lng: number }) {
+  const s = GT * 2 ** GZ, rad = lat * Math.PI / 180;
+  const px = (lng + 180) / 360 * s, py = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * s;
+  const tx0 = Math.floor(px / GT) - GN / 2 + (px % GT > GT / 2 ? 1 : 0), ty0 = Math.floor(py / GT) - GN / 2 + (py % GT > GT / 2 ? 1 : 0);
+  const ox = px - tx0 * GT, oy = py - ty0 * GT; // konumun mozaik içindeki yeri
+  const tiles = [];
+  for (let i = 0; i < GN; i++) for (let j = 0; j < GN; j++) tiles.push(<img key={i + ':' + j} alt="" draggable={false} referrerPolicy="strict-origin-when-cross-origin" src={`https://tile.openstreetmap.org/${GZ}/${tx0 + i}/${ty0 + j}.png`} style={{ left: i * GT, top: j * GT }} />);
+  return <div className="tower-ground map-ground" style={{ width: GN * GT, height: GN * GT, marginLeft: -ox, marginTop: -oy, transformOrigin: `${ox}px ${oy}px` }}>{tiles}</div>;
+}
 /** Kat kat daireler: beyaz cephe, pencereler, balkonlar ve çatı parapeti. Pencerenin rengi dairenin durumunu gösterir. */
-export function Building3D({ tower, look, onPick, legend, side, selected }: { tower: Tower; look: (unit: string) => UnitLook; onPick?: (unit: string) => void; legend?: { tone: string; label: string; count?: number }[]; side?: ReactNode; selected?: string | null }) {
+export function Building3D({ tower, look, onPick, legend, side, selected, location }: { tower: Tower; look: (unit: string) => UnitLook; onPick?: (unit: string) => void; legend?: { tone: string; label: string; count?: number }[]; side?: ReactNode; selected?: string | null; location?: { lat: number; lng: number; address?: string } | null }) {
+  const [onMap, setOnMap] = useState(true);
+  const ground = !!location && Number.isFinite(location.lat) && Number.isFinite(location.lng) && onMap;
   const [angle, setAngle] = useState(-34);
   const [auto, setAuto] = useState(true);
   const [hover, setHover] = useState<string | null>(null);
@@ -103,13 +116,14 @@ export function Building3D({ tower, look, onPick, legend, side, selected }: { to
   const mine = tower.units.find(u => look(u.unit).mine);
   const pick = (u: string) => { setPinned(u); setAuto(false); onPick?.(u); };
   return <div className="tower-wrap">
-    <div className="tower-stage"
+    <div className={"tower-stage" + (ground ? " on-map" : "")}
       onPointerDown={e => { drag.current = { x: e.clientX, a: angle, moved: false }; }}
       onPointerMove={e => { const d = drag.current; if (!d) return; if (Math.abs(e.clientX - d.x) > 4) { d.moved = true; setAuto(false); } if (d.moved) setAngle(d.a + (e.clientX - d.x) * 0.45); }}
       onPointerUp={() => { setTimeout(() => { drag.current = null; }, 0); }} onMouseLeave={() => { setHover(null); drag.current = null; }}>
       <div className="tower-sun" />
       <div className="tower-scene" style={{ transform: `scale(${scale}) rotateX(-18deg) rotateY(${angle}deg)` }}>
-        <div className="tower-ground" style={{ width: fw * 2.6, height: fd * 2.6, marginLeft: -fw * 1.3, marginTop: -fd * 1.3 }} />
+        {ground ? <MapGround lat={location!.lat} lng={location!.lng} />
+          : <div className="tower-ground" style={{ width: fw * 2.6, height: fd * 2.6, marginLeft: -fw * 1.3, marginTop: -fd * 1.3 }} />}
         <div className="tower-shadow" style={{ width: fw + 40, height: fd + 40, marginLeft: -(fw + 40) / 2, marginTop: -(fd + 40) / 2 }} />
         <Box cls="plinth" w={fw + 6} h={8} d={fd + 6} x={0} y={-4} z={0} />
         {tower.units.map(u => {
@@ -128,6 +142,8 @@ export function Building3D({ tower, look, onPick, legend, side, selected }: { to
         <Box cls="roof-room" w={Math.min(46, fw * .4)} h={24} d={Math.min(40, fd * .4)} x={fw / 2 - 30} y={-8 - height - 9 - 12} z={-fd / 2 + 26} />
         <Box cls="canopy" w={44} h={5} d={20} x={cols > 1 ? 0 : 0} y={-8 - FH + 8} z={fd / 2 + 10} faces={{ f: true, l: true, r: true, t: true, bottom: true }} />
       </div>
+      {location && <div className="tower-map-toggle" onPointerDown={e => e.stopPropagation()}><label><input type="checkbox" checked={onMap} onChange={e => setOnMap(e.target.checked)} />Harita zemini</label>{ground && location.address && <small>{location.address}</small>}</div>}
+      {ground && <small className="tower-attrib">© OpenStreetMap katkıda bulunanlar</small>}
       <div className="tower-hint">{auto ? 'Döndürmek için sürükleyin' : 'Sürükleyerek döndürün · daireye dokunun'}</div>
     </div>
     <aside className="tower-side">

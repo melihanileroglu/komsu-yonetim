@@ -121,7 +121,7 @@ export function boardFor(user,unitRow,requests,buildings,units){
  if(!unitRow)return [];
  const code=buildingCodeOf(unitRow),b=buildings.find(x=>x.code===code),tower=b?towerOf(b,units):null;
  const floorOf=u=>tower?.units.find(x=>x.unit===u)?.floor;
- return requests.filter(r=>r.shared&&units.some(u=>u.unit===r.unit&&buildingCodeOf(u)===code)).map(r=>({id:r.id,title:r.title,description:r.description,category:r.category,status:r.status,date:r.date,floor:floorOf(r.unit)||null,votes:(r.votes||[]).length,voted:(r.votes||[]).includes(user.id),mine:r.unit===user.unit})).sort((a,b)=>(a.status==='Çözüldü')-(b.status==='Çözüldü')||b.votes-a.votes||String(b.date).localeCompare(String(a.date)));
+ return requests.filter(r=>r.shared&&units.some(u=>u.unit===r.unit&&buildingCodeOf(u)===code)).map(r=>({id:r.id,title:r.title,description:r.description,category:r.category,status:r.status,date:r.date,floor:floorOf(r.unit)||null,votes:(r.votes||[]).length,voted:(r.votes||[]).includes(user.id),mine:r.unit===user.unit,photos:Array.isArray(r.photos)?r.photos:[]})).sort((a,b)=>(a.status==='Çözüldü')-(b.status==='Çözüldü')||b.votes-a.votes||String(b.date).localeCompare(String(a.date)));
 }
 
 // ——— Komşular ve mesajlaşma ———
@@ -148,3 +148,16 @@ export function contactsFor(user,users,ctx){
  return others.map(pub);
 }
 export const MESSAGE_MAX=1000;
+// ——— Bina sohbeti ———
+/** Kullanıcının katılabildiği bina sohbet odaları: sakin → kendi binası; yönetici → yönettiği binalar; genel yönetici → hepsi. */
+export function roomsFor(user,ctx,buildings){
+ if(user.role==='resident'){const b=user.unit?ctx.unitBuilding.get(user.unit):'';return buildings.filter(x=>x.code===b).map(x=>({code:x.code,name:x.name}));}
+ return buildings.filter(b=>ctx.inScope(b.code)).map(b=>({code:b.code,name:b.name}));
+}
+/** Grup mesajında gönderenin nasıl görüneceği. Adını gizleyen sakin, komşularına "Komşu" olarak görünür. */
+export function senderFor(viewer,sender){
+ if(!sender)return {name:'Ayrılmış üye',role:'',unit:''};
+ if(sender.role!=='resident'||viewer.role!=='resident'||sender.id===viewer.id)return {name:sender.name,role:sender.role,unit:sender.role==='resident'?sender.unit||'':''};
+ const listed=sender.listed!==0&&sender.listed!==false;
+ return listed?{name:sender.name,role:'resident',unit:sender.unit||''}:{name:'Komşu',role:'resident',unit:''};
+}

@@ -46,3 +46,16 @@ export const resendCode = (challenge: string): Promise<Challenge> => api('resend
 export async function logout() {
   try { await api('logout', 'POST'); } finally { store.set('komsu.token', ''); }
 }
+
+/** Bina gündemi fotoğrafı: oturumla (çerez veya Bearer) alınır, tarayıcıda geçici bir adres olarak gösterilir. */
+const photoCache = new Map<number, Promise<string>>();
+export function photoUrl(id: number): Promise<string> {
+  if (!photoCache.has(id)) photoCache.set(id, (async () => {
+    if (__KOMSU_DEMO__) return (await api('photos/' + id)).url as string;
+    const headers: Record<string, string> = {}; const t = token(); if (t) headers.Authorization = 'Bearer ' + t;
+    const r = await fetch((isNativeApp() ? getServer() : '') + '/api/photos/' + id, { headers, credentials: isNativeApp() ? 'omit' : 'same-origin' });
+    if (!r.ok) throw Error('Fotoğraf yüklenemedi');
+    return URL.createObjectURL(await r.blob());
+  })().catch(e => { photoCache.delete(id); throw e; }));
+  return photoCache.get(id)!;
+}

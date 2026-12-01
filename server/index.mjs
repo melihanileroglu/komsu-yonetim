@@ -1,6 +1,8 @@
 import http from 'node:http';
 import { normalizePolicy, INTEREST_PERIODS } from './ledger.mjs';
-import { today, buildingCodeOf, SITE_TYPES, SUPPLIER_CATEGORIES, LEGAL_OVERRIDES, ROLES, context, userBuildings, buildState, contactsFor, MESSAGE_MAX } from './core.mjs';
+import { today, buildingCodeOf, SITE_TYPES, SUPPLIER_CATEGORIES, LEGAL_OVERRIDES, ROLES, context, userBuildings, buildState, contactsFor, MESSAGE_MAX, roomsFor, senderFor } from './core.mjs';
+import { parsePhoto, MAX_PHOTOS } from './media.mjs';
+import { PLANS, planById, quotaError } from './plans.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import { normalizePhone, formatPhone, maskPhone, validateImport, importedUnit, otpCode, otpMessage, OTP_TTL_MS, OTP_MAX_ATTEMPTS } from './people.mjs';
 import { smsMode, sendSms } from './sms.mjs';
@@ -15,7 +17,11 @@ if(!db.prepare('PRAGMA table_info(users)').all().some(c=>c.name==='buildings'))d
 if(!db.prepare('PRAGMA table_info(users)').all().some(c=>c.name==='phone'))db.exec('ALTER TABLE users ADD COLUMN phone TEXT');
 if(!db.prepare('PRAGMA table_info(users)').all().some(c=>c.name==='listed'))db.exec('ALTER TABLE users ADD COLUMN listed INTEGER DEFAULT 1');
 db.exec('CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,from_id INTEGER NOT NULL,to_id INTEGER NOT NULL,body TEXT NOT NULL,created INTEGER NOT NULL,read INTEGER DEFAULT 0); CREATE INDEX IF NOT EXISTS messages_to ON messages(to_id); CREATE INDEX IF NOT EXISTS messages_from ON messages(from_id);');
+if(!db.prepare('PRAGMA table_info(messages)').all().some(c=>c.name==='room'))db.exec('ALTER TABLE messages ADD COLUMN room TEXT');
+// Bina gündemi fotoğrafları, grup sohbeti okundu bilgisi ve yönetim işlemleri kaydı (denetim izi).
+db.exec('CREATE INDEX IF NOT EXISTS messages_room ON messages(room); CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY,request_id INTEGER NOT NULL,user_id INTEGER,mime TEXT NOT NULL,data BLOB NOT NULL,created INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS photos_request ON photos(request_id); CREATE TABLE IF NOT EXISTS room_reads(user_id INTEGER,room TEXT,last INTEGER,PRIMARY KEY(user_id,room)); CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,at INTEGER,user_id INTEGER,ip TEXT,action TEXT,detail TEXT)');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_phone ON users(phone) WHERE phone IS NOT NULL; CREATE TABLE IF NOT EXISTS otps(id TEXT PRIMARY KEY,purpose TEXT,user_id INTEGER,phone TEXT,code_hash TEXT,payload TEXT,expires INTEGER,attempts INTEGER,created INTEGER)');
+const sessionKey=t=>createHash('sha256').update(String(t)).digest('hex');
 const hashPassword=(pass,salt)=>scryptSync(pass,salt,64).toString('hex');
 if(!db.prepare('SELECT id FROM users LIMIT 1').get()){
  const salt=randomBytes(16).toString('hex');
@@ -26,6 +32,7 @@ if(!db.prepare('SELECT id FROM users LIMIT 1').get()){
  for(const [kind,rows] of Object.entries(seed))for(const row of rows)db.prepare('INSERT INTO records(kind,data) VALUES(?,?)').run(kind,JSON.stringify(row));
 }
 const kinds=['sites','buildings','units','requests','transactions','announcements','staff','assets','suppliers'];
+const currentPlan=()=>db.prepare("SELECT value FROM settings WHERE key='plan'").get()?.value||'';
 const list=kind=>db.prepare('SELECT * FROM records WHERE kind=? ORDER BY id DESC').all(kind).map(r=>({id:r.id,...JSON.parse(r.data)}));
 // Older databases have no building records: create one per unit prefix ("A-01" → "A").
 if(!list('buildings').length){
@@ -47,7 +54,7 @@ class BadRequest extends Error{}
 async function body(req,limit=65536){let data='';for await(const c of req){data+=c;if(data.length>limit)throw new BadRequest('İstek çok büyük');}try{return JSON.parse(data||'{}');}catch{throw new BadRequest('Geçersiz istek');}}
 const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 const validPeriod=v=>/^\d{4}-(0[1-9]|1[0-2])$/.test(v);
-const attempts=new Map();
+const attempts=new Map(),accountFails=new Map();
 const PUBLIC_API=['/api/login','/api/register','/api/verify','/api/resend'];
 const smsSent=new Map();
 /** Creates a one-time code, sends it by SMS and returns what the client needs for the second step. */
@@ -63,8 +70,9 @@ function startSession(res,u,client,extra={}){
  db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());
  const t=randomBytes(32).toString('hex');
  // Mobile sessions last 30 days and the token is returned in the body (kept in the device's secure storage); web sessions use an HttpOnly cookie.
- if(client==='mobile'){db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(t,u.id,Date.now()+30*86400000);return json(res,200,{ok:true,token:t,role:u.role,...extra});}
- db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(t,u.id,Date.now()+86400000);res.setHeader('Set-Cookie',`session=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400${process.env.NODE_ENV==='production'?'; Secure':''}`);return json(res,200,{ok:true,role:u.role,...extra});
+ // Veritabanında oturum anahtarının kendisi değil SHA-256 özeti tutulur; veritabanı sızsa bile oturumlar çalınamaz.
+ if(client==='mobile'){db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sessionKey(t),u.id,Date.now()+30*86400000);return json(res,200,{ok:true,token:t,role:u.role,...extra});}
+ db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sessionKey(t),u.id,Date.now()+86400000);res.setHeader('Set-Cookie',`session=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400${process.env.NODE_ENV==='production'?'; Secure':''}`);return json(res,200,{ok:true,role:u.role,...extra});
 }
 // Origins of the packaged mobile apps (Capacitor iOS: capacitor://localhost, Android: https://localhost).
 const APP_ORIGINS=['capacitor://localhost','https://localhost','http://localhost','ionic://localhost',...String(process.env.APP_ORIGINS||'').split(',').map(x=>x.trim()).filter(Boolean)];
@@ -74,6 +82,12 @@ const APP_ORIGINS=['capacitor://localhost','https://localhost','http://localhost
 export const server=http.createServer(async(req,res)=>{try{
  const url=new URL(req.url,'http://localhost');
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','same-origin');
+ // Tarayıcı güvenlik başlıkları: yalnızca kendi betiklerimiz çalışır, sayfa başka sitelerce çerçevelenemez,
+ // kamera/mikrofon/konum gibi izinler kapalıdır. Harita karoları OpenStreetMap'ten, yazı tipleri Google Fonts'tan gelir.
+ res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
+ res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+ res.setHeader('Cross-Origin-Opener-Policy','same-origin');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+ if(process.env.NODE_ENV==='production')res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains');
  if(url.pathname.startsWith('/api/')){
  // The iOS/Android app (Capacitor) calls the API from its own origin with a Bearer token.
  const origin=req.headers.origin;
@@ -84,7 +98,7 @@ export const server=http.createServer(async(req,res)=>{try{
  if(!['GET','HEAD'].includes(req.method)&&origin&&origin!==`http://${req.headers.host}`&&origin!==`https://${req.headers.host}`&&!(appOrigin&&(bearer||PUBLIC_API.includes(url.pathname))))return json(res,403,{error:'Geçersiz kaynak'});
  // App requests authenticate only with the Bearer token, never with a cookie.
  const token=appOrigin?bearer:(bearer||(req.headers.cookie||'').match(/(?:^|; )session=([^;]+)/)?.[1]);
- const user=token?db.prepare('SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE token=? AND expires>?').get(token,Date.now()):null;
+ const user=token?db.prepare('SELECT users.* FROM sessions JOIN users ON users.id=sessions.user_id WHERE token=? AND expires>?').get(sessionKey(token),Date.now()):null;
  if(PUBLIC_API.includes(url.pathname)&&req.method==='POST'){
  const key=req.socket.remoteAddress;const a=attempts.get(key)||{n:0,time:Date.now()};if(Date.now()-a.time>600000){a.n=0;a.time=Date.now();}if(a.n>=30)return json(res,429,{error:'Çok fazla deneme. 10 dakika sonra tekrar deneyin.'});attempts.set(key,a);
  // Yalnızca başarısız girişler ve kod gönderimleri sayılır.
@@ -94,7 +108,12 @@ export const server=http.createServer(async(req,res)=>{try{
  // Giriş: e-posta veya cep telefonu + şifre. Telefonu kayıtlı hesaplara SMS ile ikinci adım kodu gönderilir.
  const id=String(b.email||b.identifier||'').trim();const phone=normalizePhone(id);
  const u=id.includes('@')?db.prepare('SELECT * FROM users WHERE email=?').get(id.toLowerCase()):phone?db.prepare('SELECT * FROM users WHERE phone=?').get(phone):null;
- if(!u||!timingSafeEqual(scryptSync(String(b.password||''),u.salt,64),Buffer.from(u.hash,'hex'))){strike();return json(res,401,{error:'Giriş bilgileri hatalı'});}
+ // Hesap bazlı kilit: aynı hesaba 15 dakikada 8 hatalı şifre denemesinden sonra geçici olarak giriş kapanır (farklı IP'lerden deneme de sayılır).
+ const lock=accountFails.get(id.toLowerCase());if(lock&&lock.n>=8&&Date.now()-lock.time<900000)return json(res,429,{error:'Bu hesap için çok fazla hatalı deneme yapıldı. 15 dakika sonra tekrar deneyin.'});
+ // Hesap yoksa da aynı süre harcanır; yanıt süresinden hesabın varlığı anlaşılmaz.
+ const passOk=u?timingSafeEqual(scryptSync(String(b.password||''),u.salt,64),Buffer.from(u.hash,'hex')):(scryptSync(String(b.password||''),'komsu-yok',64),false);
+ if(!passOk){strike();const f=lock&&Date.now()-lock.time<900000?lock:{n:0,time:Date.now()};f.n++;accountFails.set(id.toLowerCase(),f);return json(res,401,{error:'Giriş bilgileri hatalı'});}
+ accountFails.delete(id.toLowerCase());
  // "Yönetici girişi" (role=admin) serves both the general admin and building managers.
  if(b.role!==undefined&&(b.role==='admin'?u.role==='resident':b.role!==u.role))return json(res,403,{error:u.role==='resident'?'Bu hesap bir sakin hesabıdır. Sakin girişini seçin.':'Bu hesap bir yönetici hesabıdır. Yönetici girişini seçin.'});
  if(u.phone&&smsMode()!=='off')return json(res,200,await challenge('login',u.phone,{userId:u.id,client:b.client}));
@@ -134,23 +153,29 @@ export const server=http.createServer(async(req,res)=>{try{
  }
  }
  if(!user)return json(res,401,{error:'Oturum açmanız gerekiyor'});
- if(url.pathname==='/api/logout'){db.prepare('DELETE FROM sessions WHERE token=?').run(token);res.setHeader('Set-Cookie','session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');return json(res,200,{ok:true});}
+ if(url.pathname==='/api/logout'){db.prepare('DELETE FROM sessions WHERE token=?').run(sessionKey(token||''));res.setHeader('Set-Cookie','session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');return json(res,200,{ok:true});}
  const ctx=context(user,{sites:list('sites'),buildings:list('buildings'),units:list('units')});
+ const audit=(action,detail='')=>db.prepare('INSERT INTO audit(at,user_id,ip,action,detail) VALUES(?,?,?,?,?)').run(Date.now(),user.id,String(req.socket.remoteAddress||''),action,String(detail).slice(0,300));
  if(url.pathname==='/api/state'){
  const data={siteName:db.prepare("SELECT value FROM settings WHERE key='siteName'").get().value,users:db.prepare('SELECT id,email,name,role,unit,buildings,phone,listed FROM users').all(),transactions:list('transactions'),...Object.fromEntries(kinds.filter(k=>k!=='transactions').map(k=>[k,list(k)]))};
  const contacts=contactsFor(user,data.users,ctx);
- const messages=db.prepare('SELECT id,from_id AS "from",to_id AS "to",body,created AS at,read FROM messages WHERE from_id=? OR to_id=? ORDER BY id DESC LIMIT 400').all(user.id,user.id).reverse();
+ const messages=db.prepare('SELECT id,from_id AS "from",to_id AS "to",body,created AS at,read FROM messages WHERE room IS NULL AND (from_id=? OR to_id=?) ORDER BY id DESC LIMIT 400').all(user.id,user.id).reverse();
+ const rooms=roomsFor(user,ctx,ctx.buildings).map(r=>({...r,last:db.prepare('SELECT last FROM room_reads WHERE user_id=? AND room=?').get(user.id,r.code)?.last||0}));
+ const byId=new Map(data.users.map(u=>[u.id,u]));
+ const roomMessages=rooms.flatMap(r=>db.prepare('SELECT id,from_id AS "from",room,body,created AS at FROM messages WHERE room=? ORDER BY id DESC LIMIT 200').all(r.code).reverse().map(m=>({...m,...senderFor(user,byId.get(m.from))})));
  const known=new Set(contacts.map(c=>c.id));
  // Eski bir konuşmanın karşı tarafı artık listede değilse adı yine de görünsün (yalnızca ad).
  for(const m of messages){const other=m.from===user.id?m.to:m.from;if(!known.has(other)){const u=data.users.find(x=>x.id===other);if(u){contacts.push({id:u.id,name:u.name,role:u.role,unit:'',building:'',inactive:true});known.add(other);}}}
- return json(res,200,{...buildState(user,data),contacts,messages,profile:{listed:user.listed!==0}});
+ const planId=db.prepare("SELECT value FROM settings WHERE key='plan'").get()?.value||'';
+ const license=user.role==='admin'?{plan:planId,units:data.units.length,plans:PLANS}:undefined;
+ return json(res,200,{...buildState(user,data),contacts,messages,rooms,roomMessages,license,profile:{listed:user.listed!==0}});
  }
  if(url.pathname==='/api/password'&&req.method==='POST'){
  const b=await body(req);
  if(!timingSafeEqual(scryptSync(String(b.current||''),user.salt,64),Buffer.from(user.hash,'hex')))return json(res,400,{error:'Mevcut şifre hatalı'});
  if(String(b.next||'').length<8)return json(res,400,{error:'Yeni şifre en az 8 karakter olmalı'});
  const salt=randomBytes(16).toString('hex');db.prepare('UPDATE users SET hash=?,salt=? WHERE id=?').run(hashPassword(String(b.next),salt),salt,user.id);
- db.prepare('DELETE FROM sessions WHERE user_id=? AND token<>?').run(user.id,token);
+ db.prepare('DELETE FROM sessions WHERE user_id=? AND token<>?').run(user.id,sessionKey(token));
  return json(res,200,{ok:true});
  }
  // Bina gündemi: aynı binadaki sakinler paylaşılan bir soruna "ben de yaşıyorum" der (oy açılır/kapanır).
@@ -166,20 +191,50 @@ export const server=http.createServer(async(req,res)=>{try{
  if(url.pathname==='/api/messages'&&req.method==='POST'){
  const b=await body(req);const text=String(b.body||'').trim();const to=Number(b.to);
  if(!text||text.length>MESSAGE_MAX)return json(res,400,{error:'Mesaj 1-1000 karakter olmalı'});
+ const now0=Date.now();if(db.prepare('SELECT COUNT(*) n FROM messages WHERE from_id=? AND created>?').get(user.id,now0-60000).n>=20)return json(res,429,{error:'Çok hızlı mesaj gönderiyorsunuz. Bir dakika sonra tekrar deneyin.'});
+ if(b.room!==undefined){
+ const room=String(b.room);if(!roomsFor(user,ctx,ctx.buildings).some(r=>r.code===room))return json(res,403,{error:'Bu bina sohbetine yazamazsınız'});
+ const info=db.prepare('INSERT INTO messages(from_id,to_id,body,created,room,read) VALUES(?,0,?,?,?,1)').run(user.id,text,now0,room);
+ db.prepare('INSERT INTO room_reads VALUES(?,?,?) ON CONFLICT(user_id,room) DO UPDATE SET last=excluded.last').run(user.id,room,Number(info.lastInsertRowid));
+ return json(res,200,{ok:true,id:Number(info.lastInsertRowid)});
+ }
  const users=db.prepare('SELECT id,name,role,unit,buildings,listed FROM users').all();
  if(!contactsFor(user,users,ctx).some(c=>c.id===to))return json(res,403,{error:'Bu kişiye mesaj gönderemezsiniz'});
  const now=Date.now();const recent=db.prepare('SELECT COUNT(*) n FROM messages WHERE from_id=? AND created>?').get(user.id,now-60000).n;
  if(recent>=20)return json(res,429,{error:'Çok hızlı mesaj gönderiyorsunuz. Bir dakika sonra tekrar deneyin.'});
  const info=db.prepare('INSERT INTO messages(from_id,to_id,body,created) VALUES(?,?,?,?)').run(user.id,to,text,now);return json(res,200,{ok:true,id:Number(info.lastInsertRowid)});
  }
- if(url.pathname==='/api/messages/read'&&req.method==='POST'){const b=await body(req);db.prepare('UPDATE messages SET read=1 WHERE to_id=? AND from_id=?').run(user.id,Number(b.peer));return json(res,200,{ok:true});}
+ if(url.pathname==='/api/messages/read'&&req.method==='POST'){const b=await body(req);
+ if(b.room!==undefined){const room=String(b.room);if(!roomsFor(user,ctx,ctx.buildings).some(r=>r.code===room))return json(res,403,{error:'Bu bina sohbetine erişiminiz yok'});const last=db.prepare('SELECT MAX(id) m FROM messages WHERE room=?').get(room).m||0;db.prepare('INSERT INTO room_reads VALUES(?,?,?) ON CONFLICT(user_id,room) DO UPDATE SET last=excluded.last').run(user.id,room,last);return json(res,200,{ok:true});}
+ db.prepare('UPDATE messages SET read=1 WHERE to_id=? AND from_id=? AND room IS NULL').run(user.id,Number(b.peer));return json(res,200,{ok:true});}
+ // Bina gündemi fotoğrafları: talep başına en fazla 3. Yalnızca talebi açan daire veya binanın yöneticisi ekler;
+ // aynı binadaki sakinler (paylaşılan talepler için) ve yetkili yöneticiler görüntüler.
+ const photoReq=url.pathname.match(/^\/api\/requests\/(\d+)\/photos$/);const photoGet=url.pathname.match(/^\/api\/photos\/(\d+)$/);
+ if(photoReq||photoGet){
+ const reqId=photoReq?Number(photoReq[1]):db.prepare('SELECT request_id FROM photos WHERE id=?').get(Number(photoGet[1]))?.request_id;
+ const r=reqId&&db.prepare("SELECT data FROM records WHERE id=? AND kind='requests'").get(reqId);const row=r&&JSON.parse(r.data);
+ const code=row&&ctx.unitBuilding.get(row.unit);
+ const canSee=row&&(user.role==='resident'?(row.unit===user.unit||(row.shared&&code&&code===ctx.unitBuilding.get(user.unit))):ctx.inScope(code));
+ if(!canSee)return json(res,404,{error:'Fotoğraf bulunamadı'});
+ if(photoGet&&req.method==='GET'){const ph=db.prepare('SELECT mime,data FROM photos WHERE id=?').get(Number(photoGet[1]));res.writeHead(200,{'Content-Type':ph.mime,'Cache-Control':'private, max-age=86400','Content-Security-Policy':"default-src 'none'; sandbox",'Content-Disposition':'inline'});return res.end(Buffer.from(ph.data));}
+ if(photoReq&&req.method==='POST'){
+ if(user.role==='resident'&&row.unit!==user.unit)return json(res,403,{error:'Yalnızca kendi talebinize fotoğraf ekleyebilirsiniz'});
+ const ids=Array.isArray(row.photos)?row.photos:[];if(ids.length>=MAX_PHOTOS)return json(res,400,{error:`Bir talebe en fazla ${MAX_PHOTOS} fotoğraf eklenebilir`});
+ let ph;try{ph=parsePhoto((await body(req,2_200_000)).data);}catch(e){if(e instanceof BadRequest)throw e;return json(res,400,{error:e.message});}
+ const info=db.prepare('INSERT INTO photos(request_id,user_id,mime,data,created) VALUES(?,?,?,?,?)').run(reqId,user.id,ph.mime,ph.bytes,Date.now());
+ const pid=Number(info.lastInsertRowid);db.prepare('UPDATE records SET data=? WHERE id=?').run(JSON.stringify({...row,photos:[...ids,pid]}),reqId);return json(res,200,{ok:true,id:pid});
+ }
+ return json(res,405,{error:'Desteklenmeyen işlem'});
+ }
  if(url.pathname==='/api/profile'&&req.method==='POST'){const b=await body(req);db.prepare('UPDATE users SET listed=? WHERE id=?').run(b.listed?1:0,user.id);return json(res,200,{ok:true});}
  if(user.role==='resident'&&!(url.pathname==='/api/requests'&&req.method==='POST'))return json(res,403,{error:'Bu işlem için yönetici yetkisi gerekiyor'});
  const adminOnly=()=>json(res,403,{error:'Bu işlem yalnızca genel yönetici tarafından yapılabilir'});
  const outOfScope=()=>json(res,403,{error:'Bu kayıt yönettiğiniz binalara ait değil'});
  if(url.pathname==='/api/settings'&&req.method==='POST'){
  if(user.role!=='admin')return adminOnly();
- const b=await body(req);if(!String(b.siteName||'').trim()||b.siteName.length>100)return json(res,400,{error:'Geçerli bir site adı girin'});db.prepare("UPDATE settings SET value=? WHERE key='siteName'").run(b.siteName.trim());return json(res,200,{ok:true});
+ const b=await body(req);
+ if(b.plan!==undefined){const p=planById(String(b.plan));if(!p)return json(res,400,{error:'Geçerli bir paket seçin'});const n=list('units').length;if(p.max!=null&&n>p.max)return json(res,400,{error:`${p.name} paketi en fazla ${p.max} daire içerir; kayıtlı ${n} daireniz var.`});db.prepare("INSERT INTO settings VALUES('plan',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(p.id);audit('plan',p.id);return json(res,200,{ok:true});}
+ if(!String(b.siteName||'').trim()||b.siteName.length>100)return json(res,400,{error:'Geçerli bir site adı girin'});db.prepare("UPDATE settings SET value=? WHERE key='siteName'").run(b.siteName.trim());return json(res,200,{ok:true});
  }
  // Bulk monthly dues: one charge per unit for the period, skipping units already charged.
  if(url.pathname==='/api/dues'&&req.method==='POST'){
@@ -211,8 +266,9 @@ export const server=http.createServer(async(req,res)=>{try{
  const others=ctx.units.filter(u=>buildingCodeOf(u)!==code);
  for(const it of valid)if(others.some(u=>u.unit===it.unit))it.errors.push(it.unit+' başka bir binada kayıtlı');
  const ok=valid.filter(i=>!i.errors.length);let created=0,updated=0;
+ const quota=quotaError(currentPlan(),list('units').length,ok.filter(i=>!i.id).length);if(quota)return json(res,402,{error:quota});
  for(const it of ok){const row=importedUnit(it,code);if(it.id){const cur=existingUnits.find(u=>u.id===it.id);db.prepare('UPDATE records SET data=? WHERE id=?').run(JSON.stringify({...cur,...row,id:undefined}),it.id);updated++;}else{db.prepare('INSERT INTO records(kind,data) VALUES(?,?)').run('units',JSON.stringify({...row,legalStatus:'Otomatik'}));created++;}}
- return json(res,200,{ok:true,created,updated,errors:items.filter(i=>i.errors.length).map(i=>({line:i.line,unit:i.unit,errors:i.errors}))});
+ audit('units/import',`${code}: ${created} yeni, ${updated} güncellendi`);return json(res,200,{ok:true,created,updated,errors:items.filter(i=>i.errors.length).map(i=>({line:i.line,unit:i.unit,errors:i.errors}))});
  }
  const [, ,kind,id]=url.pathname.split('/');
  if(kind==='users'&&req.method==='POST'){
@@ -265,10 +321,10 @@ export const server=http.createServer(async(req,res)=>{try{
  if(kind==='buildings'&&db.prepare("SELECT id FROM users WHERE role='manager' AND (','||buildings||',') LIKE ?").get('%,'+row.code+',%'))return json(res,409,{error:'Bu binaya atanmış bina yöneticisi var. Önce yöneticinin binalarını değiştirin.'});
  if(kind==='units'&&list('transactions').some(t=>t.unit===row.unit))return json(res,409,{error:'Bu dairenin muhasebe kayıtları var. Daireyi silmeden önce kayıtlarını silin.'});
  if(kind==='units'&&db.prepare("SELECT id FROM users WHERE role='resident' AND unit=?").get(row.unit))return json(res,409,{error:'Bu daireye bağlı sakin hesabı var. Önce kullanıcıyı silin.'});
- db.prepare('DELETE FROM records WHERE id=? AND kind=?').run(Number(id),kind);return json(res,200,{ok:true});
+ db.prepare('DELETE FROM records WHERE id=? AND kind=?').run(Number(id),kind);if(kind==='requests')db.prepare('DELETE FROM photos WHERE request_id=?').run(Number(id));audit('DELETE '+kind,String(id));return json(res,200,{ok:true});
  }
  if(req.method==='POST'||req.method==='PATCH'){
- const b=await body(req);delete b.id;if(user.role==='resident'){if(!user.unit)return json(res,403,{error:'Hesabınız henüz bir daireye bağlanmadı'});b.unit=user.unit;b.status='Yeni';b.assignee='Atanmadı';b.shared=!!b.shared;b.votes=b.shared?[user.id]:[];}else if(kind==='requests'){b.shared=!!b.shared;b.votes=Array.isArray(existingRow?.votes)?existingRow.votes:[];}const required={sites:['name','type'],suppliers:['name','category'],buildings:['name','code','site'],units:['name','unit','building'],requests:['title','description','status'],transactions:['title','type','amount'],announcements:['title','description'],staff:['name','title'],assets:['name','location']}[kind];
+ const b=await body(req);delete b.id;if(user.role==='resident'){if(!user.unit)return json(res,403,{error:'Hesabınız henüz bir daireye bağlanmadı'});b.unit=user.unit;b.status='Yeni';b.assignee='Atanmadı';b.shared=!!b.shared;b.votes=b.shared?[user.id]:[];b.photos=[];}else if(kind==='requests'){b.shared=!!b.shared;b.votes=Array.isArray(existingRow?.votes)?existingRow.votes:[];b.photos=Array.isArray(existingRow?.photos)?existingRow.photos:[];}const required={sites:['name','type'],suppliers:['name','category'],buildings:['name','code','site'],units:['name','unit','building'],requests:['title','description','status'],transactions:['title','type','amount'],announcements:['title','description'],staff:['name','title'],assets:['name','location']}[kind];
  if(required.some(k=>b[k]===undefined||String(b[k]).trim()===''))return json(res,400,{error:'Zorunlu alanları doldurun'});
  if(['announcements','assets'].includes(kind)||(kind==='transactions'&&b.type==='Gider')){
  // Target: one building, one whole yerleşke ("site") or, with both empty, every yerleşke.
@@ -320,6 +376,7 @@ export const server=http.createServer(async(req,res)=>{try{
  if(!ctx.buildings.some(x=>x.code===b.building))return json(res,400,{error:'Kayıtlı bir bina seçin'});
  if(b.dues!==undefined&&b.dues!==''&&(!Number.isFinite(Number(b.dues))||Number(b.dues)<0))return json(res,400,{error:'Geçerli bir aidat tutarı girin'});
  if(!LEGAL_OVERRIDES.includes(b.legalStatus))b.legalStatus='Otomatik';
+ if(req.method==='POST'){const quota=quotaError(currentPlan(),list('units').length);if(quota)return json(res,402,{error:quota});}
  if(existingRow&&existingRow.unit!==b.unit&&list('transactions').some(t=>t.unit===existingRow.unit))return json(res,409,{error:'Muhasebe kaydı olan dairenin numarası değiştirilemez'});
  }
  if(kind==='transactions'&&(!['Borçlandırma','Tahsilat','Gider'].includes(b.type)||!Number.isFinite(Number(b.amount))||Number(b.amount)<=0))return json(res,400,{error:'Geçerli işlem ve pozitif tutar girin'});
@@ -336,7 +393,8 @@ export const server=http.createServer(async(req,res)=>{try{
  if(kind==='requests'&&!['Yeni','İşlemde','Çözüldü'].includes(b.status))return json(res,400,{error:'Geçersiz durum'});
  if(kind==='requests'&&user.role!=='resident'&&!ctx.units.some(u=>u.unit===b.unit))return json(res,400,{error:'Kayıtlı bir daire seçin'});
  if(user.role!=='resident'&&!ctx.writable(kind,kind==='sites'?{...b,id:Number(id)}:b))return outOfScope();
- if(req.method==='PATCH')db.prepare('UPDATE records SET data=? WHERE id=? AND kind=?').run(JSON.stringify(b),Number(id),kind);else db.prepare('INSERT INTO records(kind,data) VALUES(?,?)').run(kind,JSON.stringify(b));return json(res,200,{ok:true});}
+ let newId=Number(id);if(req.method==='PATCH')db.prepare('UPDATE records SET data=? WHERE id=? AND kind=?').run(JSON.stringify(b),Number(id),kind);else newId=Number(db.prepare('INSERT INTO records(kind,data) VALUES(?,?)').run(kind,JSON.stringify(b)).lastInsertRowid);
+ if(user.role!=='resident')audit(req.method+' '+kind,String(newId));return json(res,200,{ok:true,id:newId});}
  return json(res,405,{error:'Desteklenmeyen işlem'});
  }
  const rel=url.pathname==='/'?'index.html':decodeURIComponent(url.pathname).replace(/^\//,'');const dist=path.join(root,'dist');let file=path.resolve(dist,rel);if(!file.startsWith(dist+path.sep))return json(res,403,{error:'Erişim reddedildi'});if(!existsSync(file)||!statSync(file).isFile())file=path.join(dist,'index.html');

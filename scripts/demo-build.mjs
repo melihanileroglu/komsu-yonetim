@@ -20,7 +20,9 @@ function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let
 
 // Yerleşkeler (kurgusal adlar, Kayseri'de temsili konumlar).
 const SITES = [
-  { name: 'Güneş Evleri Sitesi', type: 'Site', address: 'Mevlana Mah. Begonya Sk. No: 12', district: 'Talas', city: 'Kayseri', phone: '0 352 555 10 20', lat: 38.69402, lng: 35.55168 },
+  // Adres kullanıcının verdiği gerçek adrestir; konum mahalle düzeyinde yaklaşıktır (Ayarlar > Yerleşkeler'den haritada düzeltilebilir).
+  // Dairelerdeki kişiler, borçlar ve icra kayıtları tamamen kurgusaldır.
+  { name: 'Güneş Evleri Sitesi', type: 'Site', address: 'Bahçelievler Mah. Park 3. Sk. No: 1', district: 'Melikgazi', city: 'Kayseri', phone: '0 352 555 10 20', lat: 38.7081, lng: 35.5236 },
   { name: 'Lale Apartmanı', type: 'Apartman', address: 'Alpaslan Mah. Lale Sk. No: 48', district: 'Melikgazi', city: 'Kayseri', phone: '0 352 555 30 40', lat: 38.71471, lng: 35.51288 },
   { name: 'Çınar Konutları', type: 'Site', address: 'Erciyesevler Mah. Çınar Sk. No: 7', district: 'Kocasinan', city: 'Kayseri', phone: '0 352 555 50 60', lat: 38.74102, lng: 35.46431 },
 ];

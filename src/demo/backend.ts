@@ -1,7 +1,9 @@
 // In-browser demo backend for the static (GitHub Pages) build. It answers the same API as the Node
 // server, using the same rules (server/core.mjs, server/ledger.mjs) and the same fictional demo data
 // (scripts/demo-build.mjs). Changes are kept only in this browser (localStorage).
-import { buildState, contactsFor, MESSAGE_MAX, context, buildingCodeOf, SITE_TYPES, SUPPLIER_CATEGORIES, LEGAL_OVERRIDES, today } from '../../server/core.mjs';
+import { parsePhoto, MAX_PHOTOS } from '../../server/media.mjs';
+import { PLANS, planById, quotaError } from '../../server/plans.mjs';
+import { buildState, contactsFor, MESSAGE_MAX, roomsFor, senderFor, context, buildingCodeOf, SITE_TYPES, SUPPLIER_CATEGORIES, LEGAL_OVERRIDES, today } from '../../server/core.mjs';
 import { normalizePolicy, INTEREST_PERIODS } from '../../server/ledger.mjs';
 import { buildDemo, demoUsers, DEMO_PASSWORD } from '../../scripts/demo-build.mjs';
 import { normalizePhone, maskPhone, validateImport, importedUnit, otpCode, OTP_TTL_MS, OTP_MAX_ATTEMPTS } from '../../server/people.mjs';
@@ -9,9 +11,10 @@ import { normalizePhone, maskPhone, validateImport, importedUnit, otpCode, OTP_T
 type Row = { id: number; [key: string]: any };
 type User = { id: number; email: string; name: string; role: string; unit: string; buildings: string; password: string; phone?: string; listed?: boolean; label?: string; note?: string };
 type Otp = { id: string; purpose: string; phone: string; code: string; payload: any; expires: number; attempts: number; created: number };
-type Msg = { id: number; from: number; to: number; body: string; at: number; read: number };
-type Db = { v: number; siteName: string; nextId: number; records: Record<string, Row[]>; users: User[]; otps?: Otp[]; messages?: Msg[] };
-const KEY = 'komsu.demo.v3', SESSION = 'komsu.demo.session';
+type Msg = { id: number; from: number; to: number; body: string; at: number; read: number; room?: string };
+type Photo = { id: number; request: number; mime: string; data: string };
+type Db = { v: number; siteName: string; nextId: number; records: Record<string, Row[]>; users: User[]; otps?: Otp[]; messages?: Msg[]; photos?: Photo[]; reads?: Record<string, number>; plan?: string };
+const KEY = 'komsu.demo.v4', SESSION = 'komsu.demo.session';
 const KINDS = ['sites', 'buildings', 'units', 'requests', 'transactions', 'announcements', 'staff', 'assets', 'suppliers'];
 let db: Db | null = null;
 
@@ -31,7 +34,11 @@ function seed(): Db {
   const at = (h: number) => Date.now() - h * 3600000;
   if (me && mgr && nb) for (const [f, t, body, h] of [[nb, me, 'Merhaba komşu, asansör sizde de sabahları takılıyor mu? Gündeme ekledim, destek verirseniz sevinirim.', 30], [me, nb, 'Evet, dün sabah 10 dakika bekledim. Hemen “ben de” dedim.', 29], [mgr, me, 'Merhaba, asansör firmasıyla perşembe günü bakım planlandı. Bilginize.', 5]] as [User, User, string, number][])
     messages.push({ id: nextId++, from: f.id, to: t.id, body, at: at(h), read: t === me && h < 10 ? 0 : 1 });
-  return { v: 1, siteName: 'Komşu Yönetim', nextId, records: out, users, messages };
+  // A Blok sohbet odası: yönetici duyurusu ve komşuların kısa konuşması (kurgusal).
+  const aRes = users.filter((x: User) => x.role === 'resident' && String(x.unit).startsWith('A-')).slice(0, 4);
+  if (mgr && aRes.length >= 3) for (const [f, body, h] of [[mgr, 'Herkese merhaba, A Blok sohbetine hoş geldiniz. Bina ile ilgili ortak konuları buradan konuşabiliriz; kişisel konular için bana özelden yazın.', 50], [aRes[0], 'Cumartesi sabahı otopark yıkanacakmış, araçları 9’a kadar çekelim.', 26], [aRes[1], 'Teşekkürler, haber verdiğiniz iyi oldu 👍', 25], [aRes[2], 'Asansör yine 3. katta takıldı. Gündeme fotoğrafını ekledim.', 3]] as [User, string, number][])
+    messages.push({ id: nextId++, from: f.id, to: 0, room: 'A', body, at: at(h), read: 1 });
+  return { v: 1, siteName: 'Komşu Yönetim', nextId, records: out, users, messages, plan: 'kampus' };
 }
 function load(): Db {
   if (db) return db;
@@ -98,13 +105,28 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
   if (kind === 'state') {
     const ctx0 = context(u, { sites: list('sites'), buildings: list('buildings'), units: list('units') });
     const contacts = contactsFor(u, d.users, ctx0);
-    const messages = (d.messages || []).filter(m => m.from === u.id || m.to === u.id).slice(-400);
-    return JSON.parse(JSON.stringify({ ...buildState(u, data()), contacts, messages, profile: { listed: u.listed !== false } }));
+    const messages = (d.messages || []).filter(m => !m.room && (m.from === u.id || m.to === u.id)).slice(-400);
+    const rooms = roomsFor(u, ctx0, ctx0.buildings).map((r: any) => ({ ...r, last: d.reads?.[u.id + ':' + r.code] || 0 }));
+    const byId = new Map(d.users.map(x => [x.id, x]));
+    const roomMessages = rooms.flatMap((r: any) => (d.messages || []).filter(m => m.room === r.code).slice(-200).map(m => ({ id: m.id, from: m.from, room: m.room, body: m.body, at: m.at, ...senderFor(u, byId.get(m.from)) })));
+    const license = u.role === 'admin' ? { plan: d.plan || '', units: d.records.units.length, plans: PLANS } : undefined;
+    return JSON.parse(JSON.stringify({ ...buildState(u, data()), contacts, messages, rooms, roomMessages, license, profile: { listed: u.listed !== false } }));
   }
   if (kind === 'messages' && method === 'POST') {
     const ctx0 = context(u, { sites: list('sites'), buildings: list('buildings'), units: list('units') });
-    if (idText === 'read') { for (const m of d.messages || []) if (m.to === u.id && m.from === Number(body.peer)) m.read = 1; save(); return { ok: true }; }
+    const inRoom = (room: string) => roomsFor(u, ctx0, ctx0.buildings).some((r: any) => r.code === room);
+    const markRoom = (room: string) => { d.reads = { ...(d.reads || {}), [u.id + ':' + room]: Math.max(0, ...(d.messages || []).filter(m => m.room === room).map(m => m.id)) }; };
+    if (idText === 'read') {
+      if (body.room !== undefined) { if (!inRoom(String(body.room))) fail('Bu bina sohbetine erişiminiz yok'); markRoom(String(body.room)); save(); return { ok: true }; }
+      for (const m of d.messages || []) if (!m.room && m.to === u.id && m.from === Number(body.peer)) m.read = 1; save(); return { ok: true };
+    }
     const text = String(body.body || '').trim(); if (!text || text.length > MESSAGE_MAX) fail('Mesaj 1-1000 karakter olmalı');
+    if ((d.messages || []).filter(m => m.from === u.id && m.at > Date.now() - 60000).length >= 20) fail('Çok hızlı mesaj gönderiyorsunuz. Bir dakika sonra tekrar deneyin.');
+    if (body.room !== undefined) {
+      const room = String(body.room); if (!inRoom(room)) fail('Bu bina sohbetine yazamazsınız');
+      const m: Msg = { id: d.nextId++, from: u.id, to: 0, room, body: text, at: Date.now(), read: 1 };
+      d.messages = [...(d.messages || []), m]; markRoom(room); save(); return { ok: true, id: m.id };
+    }
     if (!contactsFor(u, d.users, ctx0).some((c: any) => c.id === Number(body.to))) fail('Bu kişiye mesaj gönderemezsiniz');
     const m: Msg = { id: d.nextId++, from: u.id, to: Number(body.to), body: text, at: Date.now(), read: 0 };
     d.messages = [...(d.messages || []), m]; save(); return { ok: true, id: m.id };
@@ -123,11 +145,27 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
     const votes = new Set<number>(row!.votes || []); votes.has(u.id) ? votes.delete(u.id) : votes.add(u.id);
     row!.votes = [...votes]; save(); return { ok: true, votes: votes.size, voted: votes.has(u.id) };
   }
+  if ((kind === 'requests' && url.endsWith('/photos')) || kind === 'photos') {
+    const ph = kind === 'photos' ? (d.photos || []).find(p => p.id === id) : undefined;
+    const reqId = kind === 'photos' ? ph?.request : id;
+    const row = d.records.requests.find(r => r.id === reqId);
+    const bOf = (unit: string) => { const x = d.records.units.find(y => y.unit === unit); return x ? buildingCodeOf(x) : ''; };
+    const code = row ? bOf(row.unit) : '';
+    const see = row && (u.role === 'resident' ? row.unit === u.unit || (row.shared && code && code === bOf(u.unit)) : u.role === 'admin' || String(u.buildings).split(',').includes(code));
+    if (!see) fail('Fotoğraf bulunamadı');
+    if (kind === 'photos') return { url: ph!.data };
+    if (u.role === 'resident' && row!.unit !== u.unit) fail('Yalnızca kendi talebinize fotoğraf ekleyebilirsiniz');
+    const ids: number[] = row!.photos || []; if (ids.length >= MAX_PHOTOS) fail(`Bir talebe en fazla ${MAX_PHOTOS} fotoğraf eklenebilir`);
+    const p = parsePhoto(body.data);
+    const photo: Photo = { id: d.nextId++, request: row!.id, mime: p.mime, data: `data:${p.mime};base64,${p.base64}` };
+    d.photos = [...(d.photos || []), photo]; row!.photos = [...ids, photo.id];
+    save(); return { ok: true, id: photo.id };
+  }
   if (u.role === 'resident' && !(kind === 'requests' && method === 'POST')) fail('Bu işlem için yönetici yetkisi gerekiyor');
   const ctx = context(u, { sites: list('sites'), buildings: list('buildings'), units: list('units') });
   const adminOnly = () => fail('Bu işlem yalnızca genel yönetici tarafından yapılabilir');
   const outOfScope = () => fail('Bu kayıt yönettiğiniz binalara ait değil');
-  if (kind === 'settings') { if (u.role !== 'admin') adminOnly(); if (!String(body.siteName || '').trim()) fail('Geçerli bir site adı girin'); d.siteName = body.siteName.trim(); save(); return { ok: true }; }
+  if (kind === 'settings') { if (u.role !== 'admin') adminOnly(); if (body.plan !== undefined) { const p = planById(String(body.plan)); if (!p) fail('Geçerli bir paket seçin'); if (p.max != null && d.records.units.length > p.max) fail(`${p.name} paketi en fazla ${p.max} daire içerir; kayıtlı ${d.records.units.length} daireniz var.`); d.plan = p.id; save(); return { ok: true }; } if (!String(body.siteName || '').trim()) fail('Geçerli bir site adı girin'); d.siteName = body.siteName.trim(); save(); return { ok: true }; }
   if (kind === 'dues') {
     if (!validPeriod(body.period || '')) fail('Geçerli bir aidat dönemi seçin');
     if (!validDate(body.dueDate || '')) fail('Geçerli bir son ödeme tarihi girin');
@@ -154,6 +192,7 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
     const { items, valid } = validateImport(body.rows, { building: code, existingUnits, defaultDues: existingUnits[0]?.dues || 0 });
     for (const it of valid) if (ctx.units.some((x: Row) => buildingCodeOf(x) !== code && x.unit === it.unit)) it.errors.push(it.unit + ' başka bir binada kayıtlı');
     let created = 0, updated = 0;
+    const quota = quotaError(d.plan || '', d.records.units.length, valid.filter((i: any) => !i.errors.length && !i.id).length); if (quota) fail(quota);
     for (const it of valid.filter((i: any) => !i.errors.length)) {
       const row = importedUnit(it, code);
       if (it.id) { d.records.units = d.records.units.map(r => (r.id === it.id ? { ...r, ...row } : r)); updated++; }
@@ -208,11 +247,11 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
     if (kind === 'buildings' && ctx.units.some((x: Row) => buildingCodeOf(x) === row.code)) fail('Bu binaya bağlı daireler var.');
     if (kind === 'units' && d.records.transactions.some(t => t.unit === row.unit)) fail('Bu dairenin muhasebe kayıtları var. Daireyi silmeden önce kayıtlarını silin.');
     if (kind === 'suppliers' && d.records.transactions.some(t => String(t.supplier) === String(row.id))) fail('Bu tedarikçiye bağlı gider kayıtları var. Tedarikçiyi silmek yerine durumunu “Pasif” yapın.');
-    d.records[kind] = rows.filter(r => r.id !== id); save(); return { ok: true };
+    d.records[kind] = rows.filter(r => r.id !== id); if (kind === 'requests') d.photos = (d.photos || []).filter(p => p.request !== id); save(); return { ok: true };
   }
   const { id: _ignored, buildingCount: _count, ...rest } = body || {}; const b: Record<string, any> = rest;
-  if (u.role === 'resident') { if (!u.unit) fail('Hesabınız henüz bir daireye bağlanmadı'); b.unit = u.unit; b.status = 'Yeni'; b.assignee = 'Atanmadı'; b.shared = !!b.shared; b.votes = b.shared ? [u.id] : []; }
-  else if (kind === 'requests') { b.shared = !!b.shared; b.votes = existing?.votes || []; }
+  if (u.role === 'resident') { if (!u.unit) fail('Hesabınız henüz bir daireye bağlanmadı'); b.unit = u.unit; b.status = 'Yeni'; b.assignee = 'Atanmadı'; b.shared = !!b.shared; b.votes = b.shared ? [u.id] : []; b.photos = []; }
+  else if (kind === 'requests') { b.shared = !!b.shared; b.votes = existing?.votes || []; b.photos = existing?.photos || []; }
   const required: Record<string, string[]> = { sites: ['name', 'type'], suppliers: ['name', 'category'], buildings: ['name', 'code', 'site'], units: ['name', 'unit', 'building'], requests: ['title', 'description', 'status'], transactions: ['title', 'type', 'amount'], announcements: ['title', 'description'], staff: ['name', 'title'], assets: ['name', 'location'] };
   if (required[kind].some(k => b[k] === undefined || String(b[k]).trim() === '')) fail('Zorunlu alanları doldurun');
   if (['announcements', 'assets'].includes(kind) || (kind === 'transactions' && b.type === 'Gider')) { b.building = String(b.building || ''); b.site = b.building ? ctx.siteOfBuilding.get(b.building) || '' : String(b.site || ''); }
@@ -235,6 +274,7 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
   if (kind === 'units') {
     if (ctx.units.some((x: Row) => x.unit === b.unit && x.id !== id)) fail('Bu daire zaten kayıtlı');
     if (!LEGAL_OVERRIDES.includes(b.legalStatus)) b.legalStatus = 'Otomatik';
+    if (method === 'POST') { const quota = quotaError(d.plan || '', d.records.units.length); if (quota) fail(quota); }
   }
   if (kind === 'transactions') {
     if (!['Borçlandırma', 'Tahsilat', 'Gider'].includes(b.type) || !(Number(b.amount) > 0)) fail('Geçerli işlem ve pozitif tutar girin');
@@ -244,6 +284,7 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
   }
   if (u.role !== 'resident' && !ctx.writable(kind, kind === 'sites' ? { ...b, id } : b)) outOfScope();
   if (method === 'PATCH') d.records[kind] = rows.map(r => (r.id === id ? ({ ...b, id } as Row) : r));
-  else rows.push({ ...b, id: d.nextId++ } as Row);
-  save(); return { ok: true };
+  let newId = id;
+  if (method !== 'PATCH') { newId = d.nextId++; rows.push({ ...b, id: newId } as Row); }
+  save(); return { ok: true, id: newId };
 }
