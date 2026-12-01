@@ -21,7 +21,7 @@ export function PrintActions({ build, fileName, notify, disabled, compact }: { b
   </span>;
 }
 
-export function printReceipt(siteName: string, account: Pick<Account, 'unit' | 'name' | 'buildingName'>, payment: Payment) {
+export function printReceipt(siteName: string, account: Pick<Account, 'unit' | 'name' | 'buildingName'> & { siteName?: string }, payment: Payment) {
   printDocument(receiptHtml(siteName, account, payment), receiptNumber(payment));
 }
 

@@ -37,7 +37,7 @@ test('Bina kuralları, toplu aidat, borç takibi, silme ve şifre değiştirme',
  assert.equal((await call('buildings/'+a.id,'PATCH',{...a,toleranceDays:10,enforcementDays:5})).status,400);
  assert.equal((await call('buildings/'+a.id,'PATCH',{...a,interestPeriod:'Haftalık'})).status,400);
  assert.equal((await call('buildings/'+a.id,'PATCH',{...a,toleranceDays:'10',enforcementDays:'60',interestRate:'0.1',interestPeriod:'Günlük'})).status,200);
- assert.equal((await call('buildings','POST',{name:'İkinci A',code:'a',toleranceDays:1,enforcementDays:2,interestRate:0,interestPeriod:'Aylık'})).status,409);
+ assert.equal((await call('buildings','POST',{name:'İkinci A',code:'a',site:a.site,toleranceDays:1,enforcementDays:2,interestRate:0,interestPeriod:'Aylık'})).status,409);
  assert.equal((await call('buildings/'+a.id,'DELETE')).status,409);
  // A-02 already has a 2026-11 charge due 2026-11-10 with 750 paid → 1250 remaining
  s=await(await call('state')).json();const acc=s.accounts['A-02'];
@@ -106,4 +106,41 @@ test('Bina yöneticisi yalnızca kendi binasını görür ve yönetir',async()=>
  // resident of A sees site-wide and A announcements only
  r=await call('login','POST',{email:'sakin@example.com',password:'Sakin-password-1928'});cookie=r.headers.get('set-cookie').split(';')[0];
  s=await(await call('state')).json();assert.ok(s.announcements.some(a=>a.title==='A duyurusu'));assert.ok(s.announcements.every(a=>!a.building||a.building==='A'));
+});
+
+test('Site/apartman yapısı ve tedarikçiler: göç, kapsam ve doğrulama',async()=>{
+ let r=await call('login','POST',{email:'yonetici@komsu.local',password:'Yeni-sifre-1928-abc'});cookie=r.headers.get('set-cookie').split(';')[0];
+ let s=await(await call('state')).json();
+ assert.equal(s.sites.length,1);const main=s.sites[0];assert.ok(s.buildings.every(b=>String(b.site)===String(main.id)));assert.equal(main.buildingCount,2);
+ assert.equal((await call('sites','POST',{name:'Lale Apartmanı',type:'Apartman',lat:'40.98',lng:''})).status,400);
+ assert.equal((await call('sites','POST',{name:'Lale Apartmanı',type:'Apartman',address:'Moda Cd.',lat:'40.9862',lng:'29.027'})).status,200);
+ s=await(await call('state')).json();const lale=s.sites.find(x=>x.name==='Lale Apartmanı');assert.equal(lale.lat,40.9862);
+ assert.equal((await call('buildings','POST',{name:'Lale Apartmanı',code:'L',site:lale.id,toleranceDays:7,enforcementDays:60,interestRate:3,interestPeriod:'Aylık'})).status,200);
+ assert.equal((await call('units','POST',{name:'Deneme Sakin',unit:'L-01',building:'L',dues:1500})).status,200);
+ assert.equal((await call('sites/'+lale.id,'DELETE')).status,409);
+ // suppliers
+ assert.equal((await call('suppliers','POST',{name:'Firma',category:'Uçak',buildings:['L']})).status,400);
+ assert.equal((await call('suppliers','POST',{name:'Firma',category:'Asansör',buildings:[]})).status,400);
+ assert.equal((await call('suppliers','POST',{name:'Firma',category:'Asansör',buildings:['L'],iban:'TR12'})).status,400);
+ assert.equal((await call('suppliers','POST',{name:'Lale Asansör',category:'Asansör',buildings:['L'],iban:'TR12 0006 4000 0011 2345 6789 01',taxNumber:'1234567890',contractStart:'2026-01-01',contractEnd:'2026-12-31',monthlyFee:1500})).status,200);
+ assert.equal((await call('suppliers','POST',{name:'Ortak Güvenlik',category:'Güvenlik',buildings:['A','L']})).status,200);
+ s=await(await call('state')).json();const sup=s.suppliers.find(x=>x.name==='Lale Asansör');assert.equal(sup.iban,'TR120006400000112345678901');
+ assert.equal((await call('transactions','POST',{title:'Asansör bakımı',type:'Gider',amount:1500,unit:'Ortak alan',building:'L',supplier:sup.id,date:'2026-12-01'})).status,200);
+ assert.equal((await call('transactions','POST',{title:'X',type:'Gider',amount:1,unit:'Ortak alan',supplier:999999})).status,400);
+ assert.equal((await call('transactions','POST',{title:'Site gideri',type:'Gider',amount:100,unit:'Ortak alan',site:String(main.id),date:'2026-12-01'})).status,200);
+ assert.equal((await call('suppliers/'+sup.id,'DELETE')).status,409);
+ // manager of L: sees Lale only, can write Lale-wide records, not suppliers shared with A
+ assert.equal((await call('users','POST',{name:'Lale Yön',email:'lale@example.com',password:'Lale-yonetici-1928',role:'manager',buildings:['L']})).status,200);
+ r=await call('login','POST',{email:'lale@example.com',password:'Lale-yonetici-1928'});cookie=r.headers.get('set-cookie').split(';')[0];
+ s=await(await call('state')).json();
+ assert.deepEqual(s.sites.map(x=>x.name),['Lale Apartmanı']);assert.ok(s.transactions.every(t=>t.type!=='Gider'||t.building==='L'||t.site===String(lale.id)||(!t.site&&!t.building)));
+ assert.ok(!s.transactions.some(t=>t.title==='Site gideri'));
+ assert.deepEqual(s.suppliers.map(x=>x.name).sort(),['Lale Asansör','Ortak Güvenlik']);
+ const shared=s.suppliers.find(x=>x.name==='Ortak Güvenlik');assert.equal((await call('suppliers/'+shared.id,'PATCH',{...shared,phone:'1'})).status,403);
+ const own=s.suppliers.find(x=>x.name==='Lale Asansör');assert.equal((await call('suppliers/'+own.id,'PATCH',{...own,phone:'0 216 000 00 00'})).status,200);
+ assert.equal((await call('suppliers','POST',{name:'A firması',category:'Temizlik',buildings:['A']})).status,403);
+ assert.equal((await call('announcements','POST',{title:'Lale duyurusu',description:'x',site:String(lale.id)})).status,200);
+ assert.equal((await call('announcements','POST',{title:'Güneş duyurusu',description:'x',site:String(main.id)})).status,403);
+ assert.equal((await call('sites/'+lale.id,'PATCH',{...s.sites[0],phone:'0 216 555 30 40'})).status,200);
+ assert.equal((await call('sites','POST',{name:'Yeni',type:'Site'})).status,403);
 });

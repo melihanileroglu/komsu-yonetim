@@ -26,6 +26,10 @@ Geliştirme sırasında API için `npm start`, ayrı terminalde arayüz için `n
 - Manuel borçlandırma, tahsilat ve gider kayıtları; kasa özeti.
 - Panel içi duyurular, personel ve demirbaş/bakım kayıtları.
 - Listeleri filtrelenmiş halleriyle CSV olarak indirme.
+- Birden çok yerleşke: **Site** (çok bloklu) veya **Apartman** (tek bina). Kenar çubuğundaki seçiciyle tüm ekranlar tek bir yerleşkeye daraltılır.
+- **Siteler ve harita:** yerleşkeler adres ve konumlarıyla haritada; gecikme durumuna göre renkli işaretler, yerleşke özeti, formda haritaya tıklayarak konum seçme.
+- **Tedarikçiler:** kategori, yetkili, iletişim, vergi bilgileri, IBAN, sözleşme tarihleri ve aylık ücret, hizmet verdiği binalar, puan; giderler tedarikçiye bağlanır, bu yıl ödenen tutar ve süresi dolan sözleşmeler görünür.
+- Listelerde sayfalama; muhasebede borçlandırma/tahsilat/gider sekmeleri.
 - Çoklu bina: her bina için ayrı tolerans süresi, icra takibi süresi ve gecikme faizi (günlük / aylık / yıllık).
 - Borç takibi ekranı: geciken borçlar **Tolerans süresinde → İhtar → İcra takibi** aşamalarına otomatik ayrılır; yönetici bir daireyi elle bir aşamaya alabilir veya takip dışı bırakabilir.
 - Seçilen borçlar için takip çıktısı (ihtarname / icra borç dökümü) ve her tahsilat için makbuz; yazdırma veya PDF olarak kaydetme.
@@ -47,7 +51,7 @@ API testleri geçici ve izole bir SQLite veritabanı kullanır.
 
 Referansın herkese açık ürün bilgileri incelenmiştir; `https://app.blokgorevlisi.com/request` ekranına erişilememiştir. Tasarım özgündür; referansın kapalı ekranlarının birebir kopyası değildir.
 
-Bu sürüm yerel çalışan bir ilk üründür. Banka/kart ödemesi, SMS/e-posta, dosya yükleme, zamanlanmış otomatik aidat, birden fazla site (bir site içinde birden çok bina desteklenir) ve e-posta ile kullanıcı davet akışları dahil değildir. Tahsilat kaydı banka üzerinden para hareketi yapmaz; duyurular yalnızca panelde saklanır. Kullanıcılar ekranından yönetici veya sakin hesabı açılabilir. Sakinler yalnızca kendi daire kayıtlarını ve genel duyuruları görür, talep oluşturabilir. E-posta ile davet ve şifre sıfırlama henüz yoktur. İlk şifreyi güvenli şekilde paylaşın.
+Bu sürüm yerel çalışan bir üründür. Banka/kart ödemesi, SMS/e-posta, dosya yükleme, zamanlanmış otomatik aidat ve e-posta ile kullanıcı davet akışları dahil değildir. Harita altlığı tarayıcıdan CARTO/OpenStreetMap karolarıyla yüklenir; internet bağlantısı yoksa harita ızgara olarak görünür, işaretler yine çalışır. Tahsilat kaydı banka üzerinden para hareketi yapmaz; duyurular yalnızca panelde saklanır. Kullanıcılar ekranından yönetici veya sakin hesabı açılabilir. Sakinler yalnızca kendi daire kayıtlarını ve genel duyuruları görür, talep oluşturabilir. E-posta ile davet ve şifre sıfırlama henüz yoktur. İlk şifreyi güvenli şekilde paylaşın.
 
 Canlı ortam için HTTPS reverse proxy, `NODE_ENV=production`, süreç yönetimi, düzenli veritabanı yedeği ve şifre yenileme süreci kurulmalıdır. Sunucu varsayılan olarak yalnızca 127.0.0.1 üzerinde dinler. Node.js/SQLite arka ucu Sites'ın Cloudflare Worker barındırma biçimiyle doğrudan uyumlu olmadığından bu sürüm Sites'a yayınlanmamıştır; Node.js destekleyen bir sunucu kullanılabilir veya veritabanı D1'e taşınabilir.
 
@@ -63,7 +67,7 @@ Canlı ortam için HTTPS reverse proxy, `NODE_ENV=production`, süreç yönetimi
 | **Bina yöneticisi** (`manager`) | Yalnızca atandığı bina(lar): daireler, aidat/tahsilat, bina giderleri, borç takibi, talepler, bina duyuruları, demirbaşlar ve o binanın faiz/tolerans ayarı. Kendi binasındaki daireler için sakin hesabı açabilir. Site geneli giderleri ve duyuruları görür ama değiştiremez; personel listesi salt okunurdur. |
 | **Sakin** (`resident`) | Yalnızca kendi dairesi; site geneli ve kendi binasına ait duyurular. |
 
-Genel yönetici ve bina yöneticisi giriş ekranında **Yönetici girişi** ile girer. Kısıtlar sunucuda uygulanır: bina yöneticisinin isteğiyle başka binaya ait bir kayıt okunamaz veya değiştirilemez. Giderler, duyurular ve demirbaşlar bir binaya bağlanabilir ya da “Tüm site” olarak kaydedilebilir.
+Genel yönetici ve bina yöneticisi giriş ekranında **Yönetici girişi** ile girer. Kısıtlar sunucuda uygulanır: bina yöneticisinin isteğiyle başka binaya ait bir kayıt okunamaz veya değiştirilemez. Giderler, duyurular ve demirbaşlar bir binaya, bir yerleşkenin tamamına ya da (yalnızca genel yönetici) tüm yerleşkelere bağlanabilir. Bina yöneticisi bir yerleşkenin tüm binalarını yönetiyorsa o yerleşkenin genel kayıtlarını ve adres/konum bilgisini de düzenleyebilir. Tedarikçiler, hizmet verdikleri binaların yöneticilerine görünür; bir tedarikçiyi yalnızca tüm binalarını yöneten kişi düzenleyebilir.
 
 ## Yönetici ve sakin arayüzleri
 
@@ -87,7 +91,7 @@ npm run build
 npm run demo
 ```
 
-Adres: http://127.0.0.1:3003 · Mac'te `Demo.command` dosyasına çift tıklamak da yeterlidir. Demo ayrı bir `data-demo/` veritabanında çalışır ve her açılışta baştan oluşturulur. İçinde 3 bina (A: 36, B: 32, C: 40 daire) ve son 12 ayın aidat, tahsilat ve gider kayıtları vardır. Binaların kuralları farklıdır (A: 15 gün tolerans, aylık %5 · B: 10 gün, günlük %0,15 · C: 30 gün, yıllık %48). Daireler düzenli ödeyen, geç ama tolerans içinde ödeyen, avans yatırmış, kısmi ödemiş, tolerans süresinde, ihtar ve icra takibi aşamasında olanlar olarak dağıtılmıştır. Bir daire elle “Takip dışı” (ödeme planı), bir daire elle “İcra takibi” yapılmıştır. Tüm demo hesaplarının şifresi `Demo-komsu-2026`; hesaplar açılışta terminalde listelenir (genel yönetici: `admin@komsu.local`, bina yöneticileri: `yonetici.a@komsu.local`, `yonetici.b@…`, `yonetici.c@…`, sakinler: `sakin.duzenli1@komsu.local`, `sakin.avans1@…`, `sakin.ihtar1@…`, `sakin.icra1@…`). Tüm kişiler ve tutarlar kurgusaldır.
+Adres: http://127.0.0.1:3003 · Mac'te `Demo.command` dosyasına çift tıklamak da yeterlidir. Demo ayrı bir `data-demo/` veritabanında çalışır ve her açılışta baştan oluşturulur. İçinde 3 yerleşke vardır: **Güneş Evleri Sitesi** (Ataşehir; A: 36, B: 32, C: 40 daire), **Lale Apartmanı** (Kadıköy; 16 daire) ve **Çınar Konutları** (Beylikdüzü; 2 blok, 48 daire), 11 tedarikçi ve son 12 ayın aidat, tahsilat ve gider kayıtları. Binaların kuralları farklıdır (A: 15 gün tolerans, aylık %5 · B: 10 gün, günlük %0,15 · C: 30 gün, yıllık %48 · Lale: 7 gün, aylık %3 · Çınar: 20 gün, yıllık %40). Daireler düzenli ödeyen, geç ama tolerans içinde ödeyen, avans yatırmış, kısmi ödemiş, tolerans süresinde, ihtar ve icra takibi aşamasında olanlar olarak dağıtılmıştır. Bir daire elle “Takip dışı” (ödeme planı), bir daire elle “İcra takibi” yapılmıştır. Tüm demo hesaplarının şifresi `Demo-komsu-2026`; hesaplar açılışta terminalde listelenir (genel yönetici: `admin@komsu.local`, bina yöneticileri: `yonetici.a@komsu.local`, `yonetici.b@…`, `yonetici.c@…`, `yonetici.lale@…`, `yonetici.cinar@…`, sakinler: `sakin.duzenli1@komsu.local`, `sakin.avans1@…`, `sakin.ihtar1@…`, `sakin.icra1@…`). Tüm kişiler ve tutarlar kurgusaldır.
 
 ## Gecikme faizi, tolerans ve icra takibi
 

@@ -16,7 +16,7 @@ const { accounts, counts } = writeDemo(db);
 const port = Number(process.env.PORT || 3003);
 server.listen(port, '127.0.0.1', () => {
   console.log(`\nKomşu DEMO: http://127.0.0.1:${port}`);
-  console.log(`${counts.buildings} bina · ${counts.units} daire · ${counts.transactions} muhasebe kaydı (tüm veriler kurgusaldır)\n`);
+  console.log(`${counts.sites} yerleşke · ${counts.buildings} bina · ${counts.suppliers} tedarikçi · ${counts.units} daire · ${counts.transactions} muhasebe kaydı (tüm veriler kurgusaldır)\n`);
   console.log('Tüm demo hesaplarının şifresi: ' + DEMO_PASSWORD);
   for (const a of accounts) console.log(`  ${a.role.padEnd(15)} ${a.email.padEnd(32)} ${a.unit.padEnd(7)} ${a.profile}`);
   console.log('\nDurdurmak için Ctrl+C.');

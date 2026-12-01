@@ -1,4 +1,5 @@
-// Kurgusal demo verisi: 3 bina, 108 daire ve farklı ödeme alışkanlıkları.
+// Kurgusal demo verisi: 3 yerleşke (2 site + 1 apartman), 6 bina, 172 daire, tedarikçiler ve
+// farklı ödeme alışkanlıkları.
 // Tüm kişiler, telefonlar ve tutarlar uydurmadır. Aynı tarihte her çalıştırmada aynı veri üretilir.
 import { randomBytes, scryptSync } from 'node:crypto';
 
@@ -10,10 +11,34 @@ const LAST = ['Yılmaz', 'Kaya', 'Demir', 'Şahin', 'Çelik', 'Yıldız', 'Yıld
 // Deterministic pseudo random numbers (mulberry32) so the demo is reproducible.
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
+// Yerleşkeler (kurgusal adlar, İstanbul'da temsili konumlar).
+const SITES = [
+  { name: 'Güneş Evleri Sitesi', type: 'Site', address: 'Barbaros Mah. Begonya Sk. No: 12', district: 'Ataşehir', city: 'İstanbul', phone: '0 216 555 10 20', lat: 40.99232, lng: 29.12441 },
+  { name: 'Lale Apartmanı', type: 'Apartman', address: 'Caferağa Mah. Moda Cd. No: 48', district: 'Kadıköy', city: 'İstanbul', phone: '0 216 555 30 40', lat: 40.98622, lng: 29.02698 },
+  { name: 'Çınar Konutları', type: 'Site', address: 'Adnan Kahveci Mah. Çınar Sk. No: 7', district: 'Beylikdüzü', city: 'İstanbul', phone: '0 212 555 50 60', lat: 41.00081, lng: 28.64362 },
+];
+// site: index in SITES. A/B/C come first so the original demo accounts stay the same.
 const BUILDINGS = [
-  { name: 'A Blok', code: 'A', floors: 9, perFloor: 4, dues: 2000, toleranceDays: 15, enforcementDays: 90, interestRate: 5, interestPeriod: 'Aylık' },
-  { name: 'B Blok', code: 'B', floors: 8, perFloor: 4, dues: 2500, toleranceDays: 10, enforcementDays: 60, interestRate: 0.15, interestPeriod: 'Günlük' },
-  { name: 'C Blok', code: 'C', floors: 10, perFloor: 4, dues: 1750, toleranceDays: 30, enforcementDays: 120, interestRate: 48, interestPeriod: 'Yıllık' },
+  { name: 'A Blok', code: 'A', site: 0, floors: 9, perFloor: 4, dues: 2000, toleranceDays: 15, enforcementDays: 90, interestRate: 5, interestPeriod: 'Aylık' },
+  { name: 'B Blok', code: 'B', site: 0, floors: 8, perFloor: 4, dues: 2500, toleranceDays: 10, enforcementDays: 60, interestRate: 0.15, interestPeriod: 'Günlük' },
+  { name: 'C Blok', code: 'C', site: 0, floors: 10, perFloor: 4, dues: 1750, toleranceDays: 30, enforcementDays: 120, interestRate: 48, interestPeriod: 'Yıllık' },
+  { name: 'Lale Apartmanı', code: 'L', site: 1, floors: 4, perFloor: 4, dues: 1500, toleranceDays: 7, enforcementDays: 60, interestRate: 3, interestPeriod: 'Aylık' },
+  { name: 'Çınar 1. Blok', code: 'CN1', site: 2, floors: 6, perFloor: 4, dues: 2250, toleranceDays: 20, enforcementDays: 90, interestRate: 40, interestPeriod: 'Yıllık' },
+  { name: 'Çınar 2. Blok', code: 'CN2', site: 2, floors: 6, perFloor: 4, dues: 2250, toleranceDays: 20, enforcementDays: 90, interestRate: 40, interestPeriod: 'Yıllık' },
+];
+// Tedarikçiler (kurgusal firmalar). key: expenses refer to it, b: buildings served.
+const SUPPLIERS = [
+  { key: 'asansor', name: 'Yükseliş Asansör Bakım Ltd. Şti.', category: 'Asansör', contactName: 'Okan Yükselen', b: ['A', 'B', 'C', 'L', 'CN1', 'CN2'], monthlyFee: 11500, start: -11, end: 0, rating: 4 },
+  { key: 'temizlik', name: 'Parıltı Temizlik Hizmetleri', category: 'Temizlik', contactName: 'Gülşen Parlak', b: ['A', 'B', 'C'], monthlyFee: 28000, start: -18, end: 18, rating: 4 },
+  { key: 'guvenlik', name: 'Kalkan Güvenlik A.Ş.', category: 'Güvenlik', contactName: 'Levent Kalkan', b: ['A', 'B', 'C', 'CN1', 'CN2'], monthlyFee: 72000, start: -6, end: 18, rating: 5 },
+  { key: 'peyzaj', name: 'Yeşilvadi Peyzaj', category: 'Bahçe / Peyzaj', contactName: 'Nermin Yeşil', b: ['A', 'B', 'C'], monthlyFee: 4500, start: -13, end: -1, rating: 3 },
+  { key: 'elektrik', name: 'Akım Elektrik Teknik Servis', category: 'Elektrik', contactName: 'Sinan Akım', b: ['A', 'B', 'C', 'L', 'CN1', 'CN2'], monthlyFee: 0, rating: 4 },
+  { key: 'hidrofor', name: 'Derin Su Hidrofor Sistemleri', category: 'Hidrofor / Su', contactName: 'Cengiz Derin', b: ['B', 'CN1', 'CN2'], monthlyFee: 1500, start: -2, end: 10, rating: 4 },
+  { key: 'sigorta', name: 'Güvence Sigorta Aracılık', category: 'Sigorta', contactName: 'Aslı Güven', b: ['A', 'B', 'C', 'L', 'CN1', 'CN2'], monthlyFee: 0, start: -3, end: 9, rating: 5 },
+  { key: 'hukuk', name: 'Av. Selin Erdem Hukuk Bürosu', category: 'Hukuk / İcra', contactName: 'Av. Selin Erdem', b: ['A', 'B', 'C', 'L', 'CN1', 'CN2'], monthlyFee: 6000, start: -10, end: 14, rating: 5 },
+  { key: 'moda', name: 'Moda Bina Temizlik', category: 'Temizlik', contactName: 'Hakan Moda', b: ['L'], monthlyFee: 6500, start: -8, end: 4, rating: 4 },
+  { key: 'cinarbahce', name: 'Çınaraltı Bahçe Bakım', category: 'Bahçe / Peyzaj', contactName: 'Ferhat Çınar', b: ['CN1', 'CN2'], monthlyFee: 3500, start: -12, end: -4, rating: 2, status: 'Pasif' },
+  { key: 'ilaclama', name: 'Temiz Yuva İlaçlama', category: 'İlaçlama', contactName: 'Burcu Temiz', b: ['A', 'B', 'C', 'L'], monthlyFee: 0, rating: 3 },
 ];
 
 // Ödeme profilleri ve yaklaşık oranları.
@@ -40,15 +65,16 @@ export function buildDemo(today = new Date().toLocaleDateString('sv-SE', { timeZ
   const dayOf = (p, d) => `${p.y}-${pad(p.m)}-${pad(Math.min(d, 28))}`;
   const before = (a, b) => (a <= b ? a : b);
 
-  const records = { buildings: [], units: [], transactions: [], requests: [], announcements: [], staff: [], assets: [] };
+  const records = { sites: SITES.map((s, i) => ({ ...s, ref: '#' + i })), buildings: [], units: [], transactions: [], requests: [], announcements: [], staff: [], assets: [], suppliers: [] };
+  const site = i => '#' + i; // replaced by the real record id when written
   const residents = [];
   const used = new Set();
   const personName = () => { let n; do { n = pick(FIRST) + ' ' + pick(LAST); } while (used.has(n)); used.add(n); return n; };
   const profileFor = () => { let r = rand(); for (const [p, w] of PROFILES) { if ((r -= w) < 0) return p; } return 'duzenli'; };
 
   for (const b of BUILDINGS) {
-    const { floors, perFloor, dues, ...building } = b;
-    records.buildings.push(building);
+    const { floors, perFloor, dues, site: siteIndex, ...building } = b;
+    records.buildings.push({ ...building, site: site(siteIndex) });
     for (let i = 1; i <= floors * perFloor; i++) {
       const unit = `${b.code}-${pad(i)}`;
       const big = i % perFloor === 0; // köşe daireler daha büyük, aidatı yüksek
@@ -99,24 +125,73 @@ export function buildDemo(today = new Date().toLocaleDateString('sv-SE', { timeZ
   }
   for (const u of records.units) { if (notes[u.legalStatus]) u.note = notes[u.legalStatus]; delete u.profile; }
 
-  // Ortak giderler
-  // Site geneli giderler (building: '') ve her binanın kendi giderleri.
-  const siteExpenses = [['Güvenlik hizmeti', 42000, 0], ['Bahçe bakımı', 4000, 2500], ['Temizlik personeli maaşı', 28000, 0]];
-  const buildingExpenses = [['Ortak alan elektriği', 3000, 1200], ['Asansör bakımı', 2500, 0], ['Su (ortak alan)', 1200, 600]];
-  for (const p of periods.filter(p => p.start <= today)) {
-    for (const [title, base, spread] of siteExpenses) records.transactions.push({ title: `${title} · ${p.label}`, unit: 'Ortak alan', building: '', type: 'Gider', amount: base + Math.round(rand() * spread / 100) * 100, date: before(dayOf(p, 15), today) });
-    for (const b of BUILDINGS) for (const [title, base, spread] of buildingExpenses) records.transactions.push({ title: `${b.name} ${title.toLocaleLowerCase('tr')} · ${p.label}`, unit: 'Ortak alan', building: b.code, type: 'Gider', amount: base + Math.round(rand() * spread / 100) * 100, date: before(dayOf(p, 16), today) });
+  // Tedarikçiler: sözleşme tarihleri bugüne göre ay cinsinden (end: 0 → bu ay biter, negatif → bitti).
+  const monthShift = n => { const d = new Date(Date.UTC(year, currentMonth - 1 + n, 1)); return d.toISOString().slice(0, 10); };
+  const monthEnd = n => { const d = new Date(Date.UTC(year, currentMonth + n, 0)); return d.toISOString().slice(0, 10); };
+  const digits = n => Array.from({ length: n }, () => Math.floor(rand() * 10)).join('');
+  for (const [i, sp] of SUPPLIERS.entries()) {
+    const slug = sp.name.toLocaleLowerCase('tr').replace(/[^a-zçğıöşü]+/g, '').slice(0, 14).replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ş/g, 's').replace(/ü/g, 'u');
+    records.suppliers.push({
+      ref: '@' + sp.key, name: sp.name, category: sp.category, contactName: sp.contactName,
+      phone: `0 ${i % 2 ? 216 : 212} 555 ${pad(10 + i * 3)} ${pad(20 + i * 7)}`, email: `info@${slug}.example`, website: `www.${slug}.example`,
+      address: `${pick(['Merkez', 'Yenimahalle', 'Cumhuriyet', 'Atatürk'])} Mah. Sanayi Cd. No: ${10 + i}, İstanbul`,
+      taxOffice: pick(['Kozyatağı', 'Kadıköy', 'Beylikdüzü', 'Şişli', 'Ümraniye']), taxNumber: digits(10), iban: 'TR' + digits(24),
+      buildings: sp.b, monthlyFee: sp.monthlyFee, contractStart: sp.start !== undefined ? monthShift(sp.start) : '', contractEnd: sp.end !== undefined ? monthEnd(sp.end) : '',
+      rating: sp.rating, status: sp.status || 'Aktif', notes: sp.status === 'Pasif' ? 'Hizmet kalitesi düşük olduğu için sözleşme yenilenmedi.' : '',
+    });
   }
-  records.transactions.push({ title: 'C Blok çatı izolasyon onarımı', unit: 'Ortak alan', building: 'C', type: 'Gider', amount: 85000, date: periods[7].start });
-  records.transactions.push({ title: 'Jeneratör revizyonu', unit: 'Ortak alan', building: '', type: 'Gider', amount: 32000, date: periods[9].start });
-  records.transactions.push({ title: 'B Blok hidrofor pompası değişimi', unit: 'Ortak alan', building: 'B', type: 'Gider', amount: 18500, date: periods[10].start });
+  const sup = key => '@' + key; // replaced by the supplier's record id when written
+  const gider = (title, amount, date, scope, supplier) => records.transactions.push({ title, unit: 'Ortak alan', type: 'Gider', amount, date: before(date, today), ...scope, ...(supplier ? { supplier: sup(supplier) } : {}) });
+  const vary = (base, spread) => base + Math.round(rand() * spread / 100) * 100;
+  for (const p of periods.filter(p => p.start <= today)) {
+    // Güneş Evleri: site geneli hizmetler + blok giderleri
+    gider(`Güvenlik hizmeti · ${p.label}`, 42000, dayOf(p, 15), { site: site(0), building: '' }, 'guvenlik');
+    gider(`Temizlik hizmeti · ${p.label}`, 28000, dayOf(p, 15), { site: site(0), building: '' }, 'temizlik');
+    if (p.start <= monthEnd(-1)) gider(`Bahçe bakımı · ${p.label}`, vary(4000, 1500), dayOf(p, 18), { site: site(0), building: '' }, 'peyzaj');
+    // Çınar Konutları
+    gider(`Güvenlik hizmeti · ${p.label}`, 30000, dayOf(p, 15), { site: site(2), building: '' }, 'guvenlik');
+    if (p.start <= monthEnd(-5)) gider(`Bahçe bakımı · ${p.label}`, 3500, dayOf(p, 18), { site: site(2), building: '' }, 'cinarbahce');
+    // Lale Apartmanı
+    gider(`Merdiven temizliği · ${p.label}`, 6500, dayOf(p, 12), { site: site(1), building: 'L' }, 'moda');
+    for (const b of BUILDINGS) {
+      gider(`${b.name} ortak alan elektriği · ${p.label}`, vary(b.site === 1 ? 900 : 3000, 1200), dayOf(p, 16), { building: b.code });
+      gider(`${b.name} asansör bakımı · ${p.label}`, b.site === 1 ? 1500 : 2000, dayOf(p, 16), { building: b.code }, 'asansor');
+      gider(`${b.name} su (ortak alan) · ${p.label}`, vary(b.site === 1 ? 400 : 1200, 600), dayOf(p, 17), { building: b.code });
+    }
+  }
+  gider('C Blok çatı izolasyon onarımı', 85000, periods[7].start, { building: 'C' });
+  gider('Jeneratör revizyonu', 32000, periods[9].start, { site: site(0), building: '' }, 'elektrik');
+  gider('B Blok hidrofor pompası değişimi', 18500, periods[10].start, { building: 'B' }, 'hidrofor');
+  gider('Çınar 2. Blok hidrofor bakımı', 4200, periods[10].start, { building: 'CN2' }, 'hidrofor');
+  gider('Bina sigortası (yıllık) · Güneş Evleri', 64000, periods[9].start, { site: site(0), building: '' }, 'sigorta');
+  gider('Bina sigortası (yıllık) · Lale Apartmanı', 14500, periods[9].start, { building: 'L' }, 'sigorta');
+  gider('Bina sigortası (yıllık) · Çınar Konutları', 38000, periods[9].start, { site: site(2), building: '' }, 'sigorta');
+  gider('İcra takip vekalet ücreti', 12000, periods[10].start, { site: site(0), building: '' }, 'hukuk');
+  gider('Bodrum ilaçlaması', 3500, periods[8].start, { building: 'L' }, 'ilaclama');
+  gider('Ortak alan ilaçlaması', 9000, periods[8].start, { site: site(0), building: '' }, 'ilaclama');
+  gider('Lale Apt. pano yenileme', 7800, periods[11].start, { building: 'L' }, 'elektrik');
 
-  records.staff.push({ name: 'Ahmet Yıldız', title: 'Teknik personel', phone: '0 532 111 22 33', status: 'Aktif' }, { name: 'Fatma Şen', title: 'Temizlik görevlisi', phone: '0 533 222 33 44', status: 'Aktif' }, { name: 'Recep Kaya', title: 'Güvenlik görevlisi', phone: '0 534 333 44 55', status: 'Aktif' }, { name: 'Hülya Demir', title: 'Site sekreteri', phone: '0 535 444 55 66', status: 'Aktif' });
-  records.assets.push({ name: 'A Blok asansörü', location: 'A Blok', building: 'A', date: dayOf(periods[11], 15), status: 'Bakım planlandı' }, { name: 'B Blok asansörü', location: 'B Blok', building: 'B', date: dayOf(periods[11], 18), status: 'Bakım planlandı' }, { name: 'C Blok asansörü', location: 'C Blok', building: 'C', date: dayOf(periods[11], 22), status: 'Bakım planlandı' }, { name: 'Jeneratör', location: 'Otopark', building: '', date: dayOf(periods[11], 28), status: 'Bakım planlandı' }, { name: 'Hidrofor', location: 'B Blok bodrum', building: 'B', date: dayOf(periods[11], 20), status: 'Bakım planlandı' });
+  records.staff.push({ name: 'Ahmet Yıldız', title: 'Teknik personel', phone: '0 532 111 22 33', status: 'Aktif' }, { name: 'Fatma Şen', title: 'Temizlik görevlisi', phone: '0 533 222 33 44', status: 'Aktif' }, { name: 'Recep Kaya', title: 'Güvenlik görevlisi', phone: '0 534 333 44 55', status: 'Aktif' }, { name: 'Hülya Demir', title: 'Site sekreteri', phone: '0 535 444 55 66', status: 'Aktif' }, { name: 'Yusuf Ateş', title: 'Kapıcı (Lale Apt.)', phone: '0 536 555 66 77', status: 'Aktif' });
+  records.assets.push(
+    { name: 'A Blok asansörü', location: 'A Blok', building: 'A', date: dayOf(periods[11], 15), status: 'Bakım planlandı' },
+    { name: 'B Blok asansörü', location: 'B Blok', building: 'B', date: dayOf(periods[11], 18), status: 'Bakım planlandı' },
+    { name: 'C Blok asansörü', location: 'C Blok', building: 'C', date: dayOf(periods[11], 22), status: 'Bakım planlandı' },
+    { name: 'Jeneratör', location: 'Otopark', site: site(0), building: '', date: dayOf(periods[11], 28), status: 'Bakım planlandı' },
+    { name: 'Hidrofor', location: 'B Blok bodrum', building: 'B', date: dayOf(periods[11], 20), status: 'Bakım planlandı' },
+    { name: 'Asansör', location: 'Lale Apt. giriş', building: 'L', date: dayOf(periods[11], 12), status: 'Bakım planlandı' },
+    { name: 'Çocuk oyun parkı', location: 'Çınar Konutları bahçe', site: site(2), building: '', date: dayOf(periods[11], 25), status: 'Bakım planlandı' },
+    { name: 'Hidrofor', location: 'Çınar 2. Blok bodrum', building: 'CN2', date: dayOf(periods[11], 26), status: 'Bakım planlandı' });
   const last = periods[11], prev = periods[10];
-  records.announcements.push({ title: `${last.label} aidat bilgilendirmesi`, description: `Değerli sakinlerimiz, ${last.label} aidatlarının son ödeme tarihi ${last.due.split('-').reverse().join('.')}’dur. Tolerans süresini aşan borçlara bina yönetim planındaki gecikme faizi uygulanır.`, date: last.start }, { title: 'Asansör bakımı', description: 'Tüm blokların asansör bakımı bu ay içinde yapılacaktır. Bakım saatlerinde asansörler kısa süreli kullanılamayacaktır.', date: prev.start }, { title: 'C Blok çatı onarımı tamamlandı', description: 'C Blok çatı izolasyon çalışması tamamlanmıştır. Anlayışınız için teşekkür ederiz.', date: dayOf(prev, 5), building: 'C' }, { title: 'B Blok su kesintisi', description: 'Hidrofor pompası değişimi nedeniyle B Blokta yarın 10.00–14.00 arasında su kesintisi olacaktır.', date: dayOf(last, 1), building: 'B' }, { title: 'Olağan genel kurul toplantısı', description: 'Yıllık olağan genel kurul toplantımız sosyal tesiste yapılacaktır. Katılımınızı rica ederiz.', date: dayOf(prev, 20) });
-  const reqs = [['Asansör arızası', 'Asansör 5. katta takılıyor, kapı geç kapanıyor.', 'Teknik bakım', 'Yüksek', 'Yeni'], ['Otopark aydınlatması', 'Otoparkın giriş tarafındaki lambalar yanmıyor.', 'Elektrik', 'Normal', 'İşlemde'], ['Merdiven temizliği', 'Kat merdivenleri bu hafta silinmedi.', 'Temizlik', 'Düşük', 'Çözüldü'], ['Su kaçağı', 'Bodrumdaki depo odasında su sızıntısı var.', 'Teknik bakım', 'Yüksek', 'İşlemde'], ['Bahçe kapısı', 'Bahçe kapısının kilidi zor açılıyor.', 'Güvenlik', 'Normal', 'Yeni'], ['Çöp konteyneri', 'C Blok önündeki konteyner yetersiz kalıyor.', 'Temizlik', 'Normal', 'Yeni'], ['Kamera kaydı', 'Otopark kamerasının kayıt yapıp yapmadığı kontrol edilsin.', 'Güvenlik', 'Normal', 'Çözüldü'], ['Kalorifer sesi', 'Kalorifer borularından gece ses geliyor.', 'Teknik bakım', 'Düşük', 'Yeni']];
-  reqs.forEach(([title, description, category, priority, status], i) => records.requests.push({ title, description, category, priority, status, unit: records.units[(i * 13) % records.units.length].unit, assignee: status === 'Yeni' ? 'Atanmadı' : pick(['Ahmet Yıldız', 'Fatma Şen', 'Recep Kaya']), date: dayOf(i < 5 ? last : prev, 1 + i * 3) }));
+  records.announcements.push(
+    { title: `${last.label} aidat bilgilendirmesi`, description: `Değerli sakinlerimiz, ${last.label} aidatlarının son ödeme tarihi ${last.due.split('-').reverse().join('.')}’dur. Tolerans süresini aşan borçlara bina yönetim planındaki gecikme faizi uygulanır.`, date: last.start, site: '', building: '' },
+    { title: 'Asansör bakımı', description: 'Tüm blokların asansör bakımı bu ay içinde yapılacaktır. Bakım saatlerinde asansörler kısa süreli kullanılamayacaktır.', date: prev.start, site: site(0), building: '' },
+    { title: 'C Blok çatı onarımı tamamlandı', description: 'C Blok çatı izolasyon çalışması tamamlanmıştır. Anlayışınız için teşekkür ederiz.', date: dayOf(prev, 5), building: 'C' },
+    { title: 'B Blok su kesintisi', description: 'Hidrofor pompası değişimi nedeniyle B Blokta yarın 10.00–14.00 arasında su kesintisi olacaktır.', date: dayOf(last, 1), building: 'B' },
+    { title: 'Olağan genel kurul toplantısı', description: 'Yıllık olağan genel kurul toplantımız sosyal tesiste yapılacaktır. Katılımınızı rica ederiz.', date: dayOf(prev, 20), site: site(0), building: '' },
+    { title: 'Elektrik panosu yenilendi', description: 'Apartmanımızın ortak alan elektrik panosu yenilenmiştir. Sayaç okumaları normale dönmüştür.', date: dayOf(last, 1), building: 'L' },
+    { title: 'Bahçe bakım firması değişiyor', description: 'Çınar Konutları bahçe bakımı için yeni firma ile görüşmeler sürmektedir. Bu süreçte bakım site personelince yapılacaktır.', date: dayOf(prev, 10), site: site(2), building: '' });
+  const reqs = [['Asansör arızası', 'Asansör 5. katta takılıyor, kapı geç kapanıyor.', 'Teknik bakım', 'Yüksek', 'Yeni'], ['Otopark aydınlatması', 'Otoparkın giriş tarafındaki lambalar yanmıyor.', 'Elektrik', 'Normal', 'İşlemde'], ['Merdiven temizliği', 'Kat merdivenleri bu hafta silinmedi.', 'Temizlik', 'Düşük', 'Çözüldü'], ['Su kaçağı', 'Bodrumdaki depo odasında su sızıntısı var.', 'Teknik bakım', 'Yüksek', 'İşlemde'], ['Bahçe kapısı', 'Bahçe kapısının kilidi zor açılıyor.', 'Güvenlik', 'Normal', 'Yeni'], ['Çöp konteyneri', 'Blok önündeki konteyner yetersiz kalıyor.', 'Temizlik', 'Normal', 'Yeni'], ['Kamera kaydı', 'Otopark kamerasının kayıt yapıp yapmadığı kontrol edilsin.', 'Güvenlik', 'Normal', 'Çözüldü'], ['Kalorifer sesi', 'Kalorifer borularından gece ses geliyor.', 'Teknik bakım', 'Düşük', 'Yeni'], ['Kapı otomatiği', 'Bina giriş kapısının otomatiği bozuk, kapı kapanmıyor.', 'Teknik bakım', 'Yüksek', 'Yeni'], ['Oyun parkı', 'Salıncaklardan birinin zinciri kopmak üzere.', 'Güvenlik', 'Yüksek', 'İşlemde'], ['Bodrum rutubeti', 'Bodrum katında rutubet ve koku var.', 'Diğer', 'Normal', 'Yeni']];
+  reqs.forEach(([title, description, category, priority, status], i) => records.requests.push({ title, description, category, priority, status, unit: records.units[(i * 17) % records.units.length].unit, assignee: status === 'Yeni' ? 'Atanmadı' : pick(['Ahmet Yıldız', 'Fatma Şen', 'Recep Kaya']), date: dayOf(i < 6 ? last : prev, 1 + (i % 9) * 3) }));
 
   return { records, residents };
 }
@@ -125,17 +200,21 @@ export function buildDemo(today = new Date().toLocaleDateString('sv-SE', { timeZ
 export function writeDemo(db, adminEmail = 'admin@komsu.local') {
   const { records, residents } = buildDemo();
   db.exec('DELETE FROM records; DELETE FROM users; DELETE FROM sessions;');
-  db.prepare("INSERT OR REPLACE INTO settings VALUES('siteName','Güneş Evleri Sitesi')").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES('siteName','Komşu Yönetim')").run();
   const insert = db.prepare('INSERT INTO records(kind,data) VALUES(?,?)');
   db.exec('BEGIN');
-  for (const [kind, rows] of Object.entries(records)) for (const row of rows) insert.run(kind, JSON.stringify(row));
+  // Sites and suppliers first: other records refer to them as '#index' / '@key' until their ids exist.
+  const ids = {};
+  for (const kind of ['sites', 'suppliers']) for (const { ref, ...row } of records[kind]) ids[ref] = String(insert.run(kind, JSON.stringify(row)).lastInsertRowid);
+  const resolve = row => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, (k === 'site' || k === 'supplier') && ids[v] ? ids[v] : v]));
+  for (const [kind, rows] of Object.entries(records)) if (!['sites', 'suppliers'].includes(kind)) for (const row of rows) insert.run(kind, JSON.stringify(resolve(row)));
   const addUser = db.prepare('INSERT INTO users(email,hash,salt,name,role,unit,buildings) VALUES(?,?,?,?,?,?,?)');
   const user = (email, name, role, unit, buildings = '') => { const salt = randomBytes(16).toString('hex'); addUser.run(email, scryptSync(DEMO_PASSWORD, salt, 64).toString('hex'), salt, name, role, unit, buildings); };
   user(adminEmail, 'Melih Yılmaz', 'admin', '');
-  const accounts = [{ email: adminEmail, role: 'Genel yönetici', unit: 'Tümü', profile: 'tüm site' }];
-  for (const [email, name, code] of [['yonetici.a@komsu.local', 'Canan Aydın', 'A'], ['yonetici.b@komsu.local', 'Tarık Özkan', 'B'], ['yonetici.c@komsu.local', 'Sibel Korkmaz', 'C']]) {
-    user(email, name, 'manager', '', code);
-    accounts.push({ email, role: 'Bina yön.', unit: code + ' Blok', profile: 'yalnızca ' + code + ' Blok' });
+  const accounts = [{ email: adminEmail, role: 'Genel yönetici', unit: 'Tümü', profile: 'tüm siteler ve apartmanlar' }];
+  for (const [email, name, codes, label] of [['yonetici.a@komsu.local', 'Canan Aydın', 'A', 'A Blok'], ['yonetici.b@komsu.local', 'Tarık Özkan', 'B', 'B Blok'], ['yonetici.c@komsu.local', 'Sibel Korkmaz', 'C', 'C Blok'], ['yonetici.lale@komsu.local', 'Kerem Lale', 'L', 'Lale Apartmanı'], ['yonetici.cinar@komsu.local', 'Derya Çınar', 'CN1,CN2', 'Çınar Konutları (2 blok)']]) {
+    user(email, name, 'manager', '', codes);
+    accounts.push({ email, role: 'Bina yön.', unit: codes.split(',')[0], profile: 'yalnızca ' + label });
   }
   const labels = { duzenli: 'düzenli ödüyor', ihtar: 'ihtar aşamasında', icra: 'icra takibinde', avans: 'avans ödemiş' };
   const counters = {};

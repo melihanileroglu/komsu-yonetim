@@ -34,7 +34,8 @@ function page(title: string, body: string) {
 
 export const receiptNumber = (p: Payment) => `MKB-${(p.date || today()).slice(0, 4)}-${String(p.id).padStart(6, '0')}`;
 
-export function receiptHtml(siteName: string, account: Pick<Account, 'unit' | 'name' | 'buildingName'>, payment: Payment) {
+export function receiptHtml(defaultName: string, account: Pick<Account, 'unit' | 'name' | 'buildingName'> & { siteName?: string }, payment: Payment) {
+  const siteName = account.siteName || defaultName;
   const no = receiptNumber(payment);
   const rows = payment.allocations.map(a => `<tr><td>${esc(periodName(a.period))}</td><td class="n">${esc(currency(a.amount))}</td></tr>`).join('')
     + (payment.credit > 0 ? `<tr><td>Avans (dağıtılmamış)</td><td class="n">${esc(currency(payment.credit))}</td></tr>` : '');
@@ -51,7 +52,8 @@ export function receiptHtml(siteName: string, account: Pick<Account, 'unit' | 'n
 <footer>Bu belge ${esc(siteName)} yönetiminin tahsilat kaydına dayanarak düzenlenmiştir. Banka dekontu yerine geçmez.</footer>`);
 }
 
-function followUpBody(siteName: string, account: Account, charges: Charge[]) {
+function followUpBody(defaultName: string, account: Account, charges: Charge[]) {
+  const siteName = account.siteName || defaultName;
   const status = account.legalStatus;
   const totals = charges.reduce((t, c) => ({ remaining: t.remaining + c.remaining, interest: t.interest + c.interest }), { remaining: 0, interest: 0 });
   const tone = status === 'İcra takibi' ? 'danger' : status === 'İhtar' ? 'warn' : '';

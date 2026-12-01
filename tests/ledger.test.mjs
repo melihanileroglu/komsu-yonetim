@@ -36,11 +36,12 @@ test('Günlük, aylık ve yıllık faiz dönemleri doğru hesaplanır; ödenen b
  assert.equal(partial.interest,18);assert.equal(partial.charges[0].remaining,600);
 });
 
-test('Demo verisi 3 bina, 30-40 daire ve tüm takip aşamalarını içerir',async()=>{
+test('Demo verisi: 3 yerleşke, Güneş Evleri bloklarında 30-40 daire, tüm takip aşamaları ve tedarikçiler',async()=>{
  const {buildDemo}=await import('../scripts/demo-data.mjs');
  const {records}=buildDemo('2026-12-01');
- assert.equal(records.buildings.length,3);
- for(const b of records.buildings){const n=records.units.filter(u=>u.building===b.code).length;assert.ok(n>=30&&n<=40,b.code+': '+n);}
+ assert.equal(records.sites.length,3);assert.ok(records.sites.some(x=>x.type==='Apartman'));assert.ok(records.suppliers.length>=8);
+ assert.ok(records.transactions.some(t=>t.type==='Gider'&&t.supplier));
+ for(const b of records.buildings.filter(b=>['A','B','C'].includes(b.code))){const n=records.units.filter(u=>u.building===b.code).length;assert.ok(n>=30&&n<=40,b.code+': '+n);}
  const stages=new Set(),credits=[];let interest=0;
  for(const u of records.units){const b=records.buildings.find(x=>x.code===u.building);const s=accountStatement(records.transactions.filter(t=>t.unit===u.unit),'2026-12-01',b);stages.add(s.stage);interest+=s.interest;if(s.credit>0)credits.push(u.unit);}
  for(const st of ['Güncel','İhtar','İcra takibi','Tolerans süresinde'])assert.ok(stages.has(st),st);

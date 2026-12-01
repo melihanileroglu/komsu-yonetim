@@ -9,7 +9,7 @@ export type Stage = 'Güncel' | 'Tolerans süresinde' | 'İhtar' | 'İcra takibi
 export type LegalStatus = Stage | 'Takip dışı';
 export type InterestPeriod = 'Günlük' | 'Aylık' | 'Yıllık';
 export type Account = {
-  unit: string; name: string; note?: string; building: string; buildingName: string;
+  unit: string; name: string; note?: string; building: string; buildingName: string; site?: string; siteName?: string;
   monthly: Monthly[]; payments: Payment[]; charges: Charge[];
   charged: number; paid: number; balance: number; outstanding: number; credit: number; overdue: number;
   interest: number; totalDue: number; maxDaysLate: number; stage: Stage; policy: Policy;
