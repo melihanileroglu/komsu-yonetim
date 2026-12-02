@@ -2,7 +2,7 @@
 // pencereler tek tek yanar, yerleşkelerden canlı olaylar akar.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Building2, House, ArrowLeft, MessageSquareText, ShieldCheck, UserPlus, LogIn } from 'lucide-react';
-import { login as apiLogin, register, verifyCode, resendCode, isNativeApp, getServer, setServer, isDemo, setMode, type Challenge } from './api';
+import { login as apiLogin, register, verifyCode, resendCode, isNativeApp, isDemo, setMode, connectFirma, firmaInfo, TENANT_DOMAIN, type Challenge } from './api';
 import { useStatusBar } from './native';
 
 type Mode = 'login' | 'register';
@@ -23,12 +23,12 @@ export default function Login({ onDone }: { onDone: () => Promise<void> }) {
   const switchMode = (m: Mode) => { setMode(m); setStep(null); setError(''); };
 
   const submitLogin = (f: FormData) => run(async () => {
-    if (isNativeApp() && !isDemo()) setServer(String(f.get('server') || ''));
+    if (isNativeApp() && !isDemo()) await connectFirma(String(f.get('server') || ''));
     const r = await apiLogin(String(f.get('email')).trim(), String(f.get('password')), role);
     if ('twoFactor' in r) gotChallenge(r); else await onDone();
   });
   const submitRegister = (f: FormData) => run(async () => {
-    if (isNativeApp() && !isDemo()) setServer(String(f.get('server') || ''));
+    if (isNativeApp() && !isDemo()) await connectFirma(String(f.get('server') || ''));
     if (String(f.get('password')) !== String(f.get('repeat'))) throw Error('Şifreler eşleşmiyor');
     gotChallenge(await register({ firstName: String(f.get('firstName')), lastName: String(f.get('lastName')), phone: String(f.get('phone')), password: String(f.get('password')) }));
   });
@@ -89,7 +89,8 @@ export default function Login({ onDone }: { onDone: () => Promise<void> }) {
 
 function ServerField() {
   if (!isNativeApp() || isDemo()) return null;
-  return <><label>Sunucu adresi<input name="server" type="url" required inputMode="url" autoCapitalize="off" defaultValue={getServer()} placeholder="https://yonetim.siteniz.com" /><small>Yönetiminizin size verdiği adres.</small></label>
+  const f = firmaInfo();
+  return <><label>Firma kodu<input name="server" required autoCapitalize="off" autoCorrect="off" spellCheck={false} defaultValue={f.code} placeholder={TENANT_DOMAIN ? 'örn. atlas' : 'örn. atlas.komsu.app'} /><small>{f.name ? `Bağlı firma: ${f.name}. Başka firmaya geçmek için kodu değiştirin.` : 'Yönetim firmanızın size verdiği kod.'}</small></label>
     <button type="button" className="gate-demo-link" onClick={() => { setMode('demo'); location.reload(); }}>Sunucu adresiniz yok mu? <b>Demo ile deneyin</b></button></>;
 }
 

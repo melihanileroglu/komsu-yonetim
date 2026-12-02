@@ -17,6 +17,10 @@ test('Hazırlık: üç sakin hesabı',async()=>{
  for(const [email,unit] of [['ali@example.com','A-01'],['ayse@example.com','A-02'],['selin@example.com','B-08']])assert.equal((await call(admin,'users','POST',{name:email.split('@')[0]+' Test',email,password:'Sakin-password-1928',role:'resident',unit})).status,200);
  [ali,ayse,selin]=await Promise.all(['ali','ayse','selin'].map(n=>login(n+'@example.com','Sakin-password-1928')));
 });
+test('Sağlık kontrolü ve firma bilgisi herkese açık',async()=>{
+ assert.deepEqual(await(await call('','health')).json(),{ok:true});
+ const i=await(await call('','info')).json();assert.equal(i.app,'komsu');assert.ok(i.name);
+});
 test('Güvenlik başlıkları her yanıtta',async()=>{
  const r=await call('','state');assert.equal(r.status,401);
  assert.match(r.headers.get('content-security-policy'),/default-src 'self'/);assert.match(r.headers.get('content-security-policy'),/frame-ancestors 'none'/);
@@ -49,6 +53,9 @@ test('Gündem fotoğrafları: imza kontrolü, en fazla 3, bina dışına kapalı
  assert.equal((await call(ali,`requests/${r.id}/photos`,'POST',{data:png(5)})).status,403);
  const g=await call(ali,'photos/'+ids[0]);assert.equal(g.status,200);assert.equal(g.headers.get('content-type'),'image/png');assert.match(g.headers.get('content-security-policy'),/sandbox/);
  assert.equal((await call(selin,'photos/'+ids[0])).status,404);
+ // Fotoğraflar diskte (DATA_DIR/photos), veritabanında değil.
+ const {readdirSync}=await import('node:fs');assert.ok(readdirSync(path.join(process.env.DATA_DIR,'photos')).includes(ids[0]+'.png'));
+ const {DatabaseSync}=await import('node:sqlite');const pdb=new DatabaseSync(path.join(process.env.DATA_DIR,'komsu.sqlite'));assert.equal(pdb.prepare('SELECT SUM(length(data)) n FROM photos').get().n,0);pdb.close();
  const s=await(await call(ali,'state')).json();assert.deepEqual(s.board.find(b=>b.id===r.id).photos,ids);
  // Yönetici talebi düzenlediğinde fotoğraflar korunur.
  const a=await(await call(admin,'state')).json();const row=a.requests.find(x=>x.id===r.id);

@@ -89,6 +89,10 @@ Sakinler her hafta temizlik, güvenlik, sessizlik, bakım ve yönetim iletişimi
 
 Genel yönetici "İşlem kayıtları" sayfasında girişleri, eklemeleri, düzenlemeleri, silmeleri, görev ve puan işlemlerini görür. Varsayılan son 7 gündür; tarih, kişi, işlem türü ve metinle filtrelenir. Kayıtlar silinmez; liste 25'er satırlık sayfalarla (1 / 6 gibi) gösterilir.
 
+## Firmalara kurulum (canlıya alma)
+
+Her yönetim firması için aynı programdan ayrı bir kurulum açılır (kendi adresi, kendi SQLite veritabanı, fotoğraf klasörü ve günlük yedekleri). Sunucu `Dockerfile` ile Coolify'da çalışır; adım adım anlatım: [docs/kurulum.md](docs/kurulum.md). Fotoğraflar `DATA_DIR/photos` klasöründe, yedekler `DATA_DIR/backups` klasöründe tutulur. Mobil uygulamada girişte **Firma kodu** istenir.
+
 ## Doğrulama
 
 ```sh

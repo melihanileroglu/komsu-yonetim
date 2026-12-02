@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-demo
+data
+data-demo
+mobile
+docs
+tests
+.git
+.github
+*.command
+*.sqlite*
+.env
+.env.*

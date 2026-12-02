@@ -12,6 +12,23 @@ const store = {
 };
 export const getServer = () => store.get('komsu.server') || __KOMSU_DEFAULT_SERVER__;
 export const setServer = (url: string) => store.set('komsu.server', url.trim().replace(/\/+$/, ''));
+/** Firmaların ortak alan adı (ör. komsu.app): "atlas" kodu https://atlas.komsu.app adresine bağlanır. Derlemede KOMSU_TENANT_DOMAIN ile verilir. */
+export const TENANT_DOMAIN = __KOMSU_TENANT_DOMAIN__;
+export const firmaInfo = () => ({ code: store.get('komsu.firma') || '', name: store.get('komsu.firmaName') || '' });
+/** Firma kodunu (veya tam adresi) sunucu adresine çevirir, oradaki kurulumun Komşu olduğunu doğrular ve kaydeder. */
+export async function connectFirma(input: string): Promise<string> {
+  const v = input.trim().toLowerCase();
+  if (!v) throw Error('Firma kodunu girin');
+  let url: string;
+  if (/^[a-z0-9-]{2,40}$/.test(v)) { if (!TENANT_DOMAIN) throw Error('Firma kodu yerine yönetiminizin verdiği tam adresi girin'); url = `https://${v}.${TENANT_DOMAIN}`; }
+  else url = (/^https?:\/\//.test(v) ? v : 'https://' + v).replace(/\/+$/, '');
+  let info: { app?: string; name?: string } = {};
+  try { info = await (await fetch(url + '/api/info')).json(); } catch { throw Error('Firma bulunamadı. Kodu ve internet bağlantınızı kontrol edin.'); }
+  if (info.app !== 'komsu') throw Error('Bu adreste Komşu kurulumu bulunamadı');
+  if (url !== getServer()) store.set('komsu.token', '');
+  store.set('komsu.server', url); store.set('komsu.firma', v); store.set('komsu.firmaName', info.name || '');
+  return info.name || '';
+}
 const token = () => (isNativeApp() ? store.get('komsu.token') : '');
 /** Demo modu: GitHub Pages demosunda her zaman; telefon uygulamasında kullanıcı "Demo ile dene" derse (veriler cihazda kalır). */
 export const isDemo = () => __KOMSU_DEMO__ || (isNativeApp() && store.get('komsu.mode') === 'demo');
