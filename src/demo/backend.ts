@@ -19,7 +19,7 @@ type Note = { id: number; user: number; title: string; body: string; link: strin
 type Rating = { unit: string; building: string; week: string; scores: Record<string, number>; comment: string; created: number };
 type Audit = { id: number; at: number; user_id: number; ip: string; action: string; detail: string };
 type Db = { v: number; siteName: string; nextId: number; records: Record<string, Row[]>; users: User[]; otps?: Otp[]; messages?: Msg[]; photos?: Photo[]; reads?: Record<string, number>; plan?: string; notes?: Note[]; ratings?: Rating[]; audit?: Audit[] };
-const KEY = 'komsu.demo.v5', SESSION = 'komsu.demo.session';
+const KEY = 'komsu.demo.v6', SESSION = 'komsu.demo.session';
 const KINDS = ['sites', 'buildings', 'units', 'requests', 'transactions', 'announcements', 'staff', 'assets', 'suppliers'];
 let db: Db | null = null;
 
@@ -43,29 +43,29 @@ function seed(): Db {
   const aRes = users.filter((x: User) => x.role === 'resident' && String(x.unit).startsWith('A-')).slice(0, 4);
   if (mgr && aRes.length >= 3) for (const [f, body, h] of [[mgr, 'Herkese merhaba, A Blok sohbetine hoş geldiniz. Bina ile ilgili ortak konuları buradan konuşabiliriz; kişisel konular için bana özelden yazın.', 50], [aRes[0], 'Cumartesi sabahı otopark yıkanacakmış, araçları 9’a kadar çekelim.', 26], [aRes[1], 'Teşekkürler, haber verdiğiniz iyi oldu 👍', 25], [aRes[2], 'Asansör yine 3. katta takıldı. Gündeme fotoğrafını ekledim.', 3]] as [User, string, number][])
     messages.push({ id: nextId++, from: f.id, to: 0, room: 'A', body, at: at(h), read: 1 });
-  // Kapıcıya atanmış örnek görevler, bildirimler, son 6 haftanın puanları ve işlem kayıtları (kurgusal).
-  const kapici = byEmail('kapici.a@komsu.local');
+  // Görevliye atanmış örnek görevler, bildirimler, son 6 haftanın puanları ve işlem kayıtları (kurgusal).
+  const gorevli = byEmail('gorevli.a@komsu.local');
   out.tasks = [];
   const notes: Note[] = [], ratings: Rating[] = [], audit: Audit[] = [];
   const unitBuilding = new Map(out.units.map(x => [x.unit, buildingCodeOf(x)]));
-  if (kapici && mgr) {
+  if (gorevli && mgr) {
     const reqA = out.requests.filter(r => unitBuilding.get(r.unit) === 'A');
     const mk = (title: string, description: string, status: string, h: number, req?: Row, priority = 'Normal', note = '') => {
-      const t: Row = { id: nextId++, title, description, building: 'A', request: req?.id ?? null, assignee: kapici.id, assigneeName: kapici.name, due: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), priority, status, note, createdBy: mgr.id, createdByName: mgr.name, createdAt: at(h), ...(status === 'Tamamlandı' ? { doneAt: at(h - 5) } : {}) };
+      const t: Row = { id: nextId++, title, description, building: 'A', request: req?.id ?? null, assignee: gorevli.id, assigneeName: gorevli.name, due: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), priority, status, note, createdBy: mgr.id, createdByName: mgr.name, createdAt: at(h), ...(status === 'Tamamlandı' ? { doneAt: at(h - 5) } : {}) };
       out.tasks.push(t); return t;
     };
     const t1 = mk('Otopark kapısı kumandası', 'Kumanda bazen geç açıyor, pil ve alıcıya bakılacak.', 'Yapılıyor', 20, reqA[0]);
     mk('Merdiven boşluğu temizliği', 'Cuma günü 1-5. katlar.', 'Açık', 6, undefined, 'Normal');
     mk('Çatı oluğu kontrolü', 'Yağmurdan önce yapraklar temizlenecek.', 'Tamamlandı', 60, undefined, 'Acil', 'Oluk temizlendi, iki kelepçe sıkıldı.');
-    notes.push({ id: nextId++, user: kapici.id, title: 'Yeni görev: ' + t1.title, body: t1.description, link: 'tasks/' + t1.id, at: at(20), read: 1 },
-      { id: nextId++, user: kapici.id, title: 'Yeni görev: Merdiven boşluğu temizliği', body: 'Cuma günü 1-5. katlar.', link: 'tasks', at: at(6), read: 0 },
+    notes.push({ id: nextId++, user: gorevli.id, title: 'Yeni görev: ' + t1.title, body: t1.description, link: 'tasks/' + t1.id, at: at(20), read: 1 },
+      { id: nextId++, user: gorevli.id, title: 'Yeni görev: Merdiven boşluğu temizliği', body: 'Cuma günü 1-5. katlar.', link: 'tasks', at: at(6), read: 0 },
       { id: nextId++, user: mgr.id, title: 'Görev tamamlandı: Çatı oluğu kontrolü', body: 'Ahmet Yıldız: Oluk temizlendi, iki kelepçe sıkıldı.', link: 'tasks', at: at(55), read: 0 });
     if (me) notes.push({ id: nextId++, user: me.id, title: 'Planlı su kesintisi', body: 'Yarın 10:00-15:00 arası Bahçelievler Mah. genelinde (örnek bildirim).', link: 'nearby', at: at(2), read: 0 });
   }
   // Puanlar: A Blok sakinleri son 6 hafta, sessizlik ve temizlik dalgalı.
   const aUnits = out.units.filter(x => unitBuilding.get(x.unit) === 'A').map(x => x.unit);
   const weeks = lastWeeks(6);
-  const comments = ['Merdivenler bu hafta çok temizdi, teşekkürler.', 'Gece 12’den sonra üst kattan gürültü geliyor.', 'Otopark kapısı yine geç açıldı.', 'Bahçe sulaması aksadı.', 'Kapıcımız çok ilgili.'];
+  const comments = ['Merdivenler bu hafta çok temizdi, teşekkürler.', 'Gece 12’den sonra üst kattan gürültü geliyor.', 'Otopark kapısı yine geç açıldı.', 'Bahçe sulaması aksadı.', 'Görevlimiz çok ilgili.'];
   weeks.forEach((week: string, wi: number) => aUnits.slice(0, 9 + wi).forEach((unit, ui) => {
     const v = (base: number, k: number) => Math.max(1, Math.min(5, Math.round(base + Math.sin(ui * 1.7 + wi * k) * 1.2)));
     ratings.push({ unit, building: 'A', week, scores: { temizlik: v(3.6 + wi * 0.12, 1.1), guvenlik: v(4.2, 0.7), sessizlik: v(3.1 - (wi === 3 ? 0.8 : 0), 2.3), bakim: v(3.4 + wi * 0.08, 1.9), yonetim: v(4, 0.5) }, comment: (ui + wi) % 4 === 0 ? comments[(ui + wi) % comments.length] : '', created: Date.now() - (weeks.length - 1 - wi) * 7 * 864e5 - ui * 3600e3 });
@@ -78,7 +78,7 @@ function seed(): Db {
     { id: nextId++, type: 'Doğalgaz', district: 'Talas', neighborhoods: ['Mevlana'], start: day(2, 13), end: day(2, 17), description: 'Hat bağlantısı (örnek kayıt).', source: 'Kayserigaz (örnek)', createdAt: at(1) },
   ];
   const admin = users.find((x: User) => x.role === 'admin');
-  for (let i = 0; i < 40; i++) { const who = [admin, mgr, kapici, me][i % 4]; if (!who) continue; audit.push({ id: nextId++, at: at(i * 9 + 1), user_id: who.id, ip: '', action: ['login', 'POST transactions', 'task/status', 'rating'][i % 4], detail: ['web', 'Aralık aidatı tahsilatı', 'Otopark kapısı kumandası: Yapılıyor', lastWeeks(1)[0]][i % 4] }); }
+  for (let i = 0; i < 40; i++) { const who = [admin, mgr, gorevli, me][i % 4]; if (!who) continue; audit.push({ id: nextId++, at: at(i * 9 + 1), user_id: who.id, ip: '', action: ['login', 'POST transactions', 'task/status', 'rating'][i % 4], detail: ['web', 'Aralık aidatı tahsilatı', 'Otopark kapısı kumandası: Yapılıyor', lastWeeks(1)[0]][i % 4] }); }
   return { v: 1, siteName: 'Komşu Yönetim', nextId, records: out, users, messages, plan: 'kampus', notes, ratings, audit };
 }
 function load(): Db {
@@ -88,7 +88,7 @@ function load(): Db {
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* storage full or blocked: keep in memory */ } }
 export function resetDemo() { try { localStorage.removeItem(KEY); localStorage.removeItem(SESSION); } catch { /* ignore */ } db = null; }
-export const demoAccounts = () => load().users.filter(u => ['admin@komsu.local', 'yonetici.a@komsu.local', 'kapici.a@komsu.local', 'yonetici.cinar@komsu.local', 'yonetici.lale@komsu.local', 'sakin.icra1@komsu.local', 'sakin.avans1@komsu.local', 'sakin.duzenli1@komsu.local'].includes(u.email)).map(u => ({ email: u.email, role: u.role, label: u.label, note: u.note, name: u.name }));
+export const demoAccounts = () => load().users.filter(u => ['admin@komsu.local', 'yonetici.a@komsu.local', 'gorevli.a@komsu.local', 'yonetici.cinar@komsu.local', 'yonetici.lale@komsu.local', 'sakin.icra1@komsu.local', 'sakin.avans1@komsu.local', 'sakin.duzenli1@komsu.local'].includes(u.email)).map(u => ({ email: u.email, role: u.role, label: u.label, note: u.note, name: u.name }));
 
 const fail = (message: string): never => { throw Error(message); };
 const list = (k: string) => [...(load().records[k] || [])].sort((a, b) => b.id - a.id);

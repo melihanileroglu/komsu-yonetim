@@ -279,7 +279,7 @@ export const server=http.createServer(async(req,res)=>{try{
  db.prepare('INSERT INTO ratings(unit,building,week,scores,comment,created) VALUES(?,?,?,?,?,?) ON CONFLICT(unit,week) DO UPDATE SET scores=excluded.scores,comment=excluded.comment,created=excluded.created').run(user.unit,ctx.unitBuilding.get(user.unit)||'',isoWeek(),JSON.stringify(r.scores),r.comment,Date.now());
  audit('rating',isoWeek());return json(res,200,{ok:true});
  }
- // Görevler: yönetici talepten veya doğrudan görevliye (kapıcı vb.) iş açar; görevliye bildirim ve SMS gider.
+ // Görevler: yönetici talepten veya doğrudan görevliye (bina görevlisi vb.) iş açar; görevliye bildirim ve SMS gider.
  const taskMatch=url.pathname.match(/^\/api\/tasks(?:\/(\d+))?$/);
  if(taskMatch){
  const tasks=list('tasks');const staff=allUsers().filter(u=>u.role==='staff');

@@ -66,9 +66,9 @@ Bina, kat ve daire sayısına göre CSS 3B ile çizilir: sıvalı cephe ve kat b
 - Her istek sunucuda rol ve bina kapsamına göre denetlenir; istek gövdeleri boyut sınırlı; dosya sunumunda dizin dışına çıkma engellenir; fotoğraflar kendi kısıtlı CSP'leriyle sunulur.
 - Yönetim işlemleri (kayıt ekleme/düzenleme/silme, toplu yükleme, paket değişikliği) `audit` tablosuna kullanıcı, IP ve zamanla yazılır.
 
-## Görevler (kapıcı ve görevliler)
+## Görevler (görevliler)
 
-Yönetici bir sakin talebini açıp **Görevliye ata** ile göreve dönüştürür ya da Görevler sayfasından yeni iş açar. Görevli (kapıcı, temizlik, teknik) "Görevli" yetkisiyle açılan hesabıyla girer; yalnızca kendi görevlerini, bina sohbetini ve yönetimle mesajlarını görür, borç ve kişisel bilgileri görmez. Görev atanınca görevliye uygulama içi bildirim ve (Netgsm tanımlıysa) SMS gider. Görevli "İşe başladım" / "Tamamlandı" (ne yapıldığı notuyla) dediğinde yönetime bildirim gider; bağlı talep "Çözüldü" olur ve sakine bildirilir.
+Yönetici bir sakin talebini açıp **Görevliye ata** ile göreve dönüştürür ya da Görevler sayfasından yeni iş açar. Görevli (bina, temizlik, teknik) "Görevli" yetkisiyle açılan hesabıyla girer; yalnızca kendi görevlerini, bina sohbetini ve yönetimle mesajlarını görür, borç ve kişisel bilgileri görmez. Görev atanınca görevliye uygulama içi bildirim ve (Netgsm tanımlıysa) SMS gider. Görevli "İşe başladım" / "Tamamlandı" (ne yapıldığı notuyla) dediğinde yönetime bildirim gider; bağlı talep "Çözüldü" olur ve sakine bildirilir.
 
 ## Bildirimler
 

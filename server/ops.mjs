@@ -1,4 +1,4 @@
-// Görevler (kapıcı/görevli işleri), bildirimler, haftalık puanlama ve işlem kayıtları için ortak kurallar.
+// Görevler (görevli işleri), bildirimler, haftalık puanlama ve işlem kayıtları için ortak kurallar.
 // Hem Node sunucusu hem tarayıcıdaki demo aynı fonksiyonları kullanır.
 export const TASK_STATUSES=['Açık','Yapılıyor','Tamamlandı'];
 export const TASK_PRIORITIES=['Normal','Acil'];

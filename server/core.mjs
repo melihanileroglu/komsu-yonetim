@@ -73,7 +73,7 @@ export function buildState(user,data){
  const all={buildings,units,sites,transactions,suppliers:list('suppliers')};
  return {account,building,site,siteName:site?.name||siteName,users:[],user:userInfo,sites:[],buildings:[],units:unitRow?[unitRow]:[],tower:building?towerOf(building,units):null,expenses:unitRow?expenseShare(unitRow,all):[],board:boardFor(user,unitRow,list('requests'),buildings,units),requests:list('requests').filter(r=>r.unit===user.unit),transactions:transactions.filter(r=>r.unit===user.unit&&r.type!=='Gider'),announcements:list('announcements').filter(forMe),staff:[],assets:[],suppliers:[]};
  }
- // Görevli (kapıcı, teknik personel): yalnızca kendi görevleri ve çalıştığı binaların adları.
+ // Görevli (bina, temizlik, teknik): yalnızca kendi görevleri ve çalıştığı binaların adları.
  if(user.role==='staff'){
   const mine=(data.tasks||[]).filter(t=>t.assignee===user.id);
   const reqs=list('requests').filter(r=>mine.some(t=>t.request===r.id)).map(r=>({id:r.id,title:r.title,description:r.description,unit:r.unit,photos:r.photos||[],status:r.status}));

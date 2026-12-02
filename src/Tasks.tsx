@@ -1,4 +1,4 @@
-// Görevler: yönetici talebi veya yeni bir işi görevliye (kapıcı, temizlik, teknik) atar; görevli kendi ekranından durumu günceller.
+// Görevler: yönetici talebi veya yeni bir işi görevliye (bina, temizlik, teknik) atar; görevli kendi ekranından durumu günceller.
 import { useMemo, useState } from 'react';
 import { Plus, Clock, CheckCircle2, CircleDot, AlertTriangle, Trash2, LogOut, MessageCircle, ClipboardList, Building2, CalendarDays } from 'lucide-react';
 import { api } from './api';
@@ -31,7 +31,7 @@ export function TaskModal({ data, preset, onClose, onSaved, notify }: { data: an
       <label>Görevliye not<textarea name="description" rows={3} maxLength={1000} defaultValue={preset ? `Daire ${preset.unit}: ${preset.description || ''}`.slice(0, 1000) : ''} /></label>
       {!preset && <label>Bina<select value={building} onChange={e => setBuilding(e.target.value)}>{(data.buildings || []).map((b: Row) => <option key={b.code} value={b.code}>{b.name}</option>)}</select></label>}
       <label>Görevli<select name="assignee" required defaultValue="">{here.length ? <><option value="" disabled>Seçin</option>{here.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</> : <option value="" disabled>Bu binada görevli yok</option>}</select></label>
-      {!here.length && <p className="form-note">Kullanıcılar sayfasından “Görevli” yetkisiyle hesap açın (kapıcı, temizlik, teknik).</p>}
+      {!here.length && <p className="form-note">Kullanıcılar sayfasından “Görevli” yetkisiyle hesap açın (bina, temizlik, teknik görevlisi).</p>}
       <div className="field-grid"><label>Son tarih<input type="date" name="due" min={new Date().toLocaleDateString('sv-SE')} /></label><label>Öncelik<select name="priority" defaultValue={preset?.priority === 'Yüksek' || preset?.priority === 'Acil' ? 'Acil' : 'Normal'}><option>Normal</option><option>Acil</option></select></label></div>
       {error && <p className="form-error" role="alert">{error}</p>}
     </div>
@@ -76,7 +76,7 @@ export function TasksPage({ data, refresh, notify }: { data: any; refresh: () =>
   </>;
 }
 
-/** Görevli (kapıcı) ekranı: yalnızca kendi görevleri, bildirimler ve mesajlar. */
+/** Görevli ekranı: yalnızca kendi görevleri, bildirimler ve mesajlar. */
 export function StaffPortal({ data, logout, refresh }: { data: any; logout: () => void; refresh: () => Promise<void> }) {
   const [tab, setTab] = useState<'tasks' | 'done' | 'messages'>('tasks'); const [toast, setToast] = useState('');
   const notify = (m: string) => { setToast(m); setTimeout(() => setToast(''), 3500); };
