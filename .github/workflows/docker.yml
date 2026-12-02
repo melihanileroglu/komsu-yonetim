@@ -14,9 +14,9 @@ jobs:
         run: docker build -t komsu:test .
       - name: Aç ve sağlık kontrolü yap
         run: |
-          docker run -d --name k -p 3001:3001 -e FIRMA_ADI="Deneme Yönetim" -e ADMIN_EMAIL=a@b.com -e ADMIN_PASSWORD=Deneme-sifre-1928 -v komsu-data:/data komsu:test
+          docker run -d --name komsu -p 3001:3001 -e FIRMA_ADI="Deneme Yönetim" -e ADMIN_EMAIL=a@b.com -e ADMIN_PASSWORD=Deneme-sifre-1928 -v komsu-data:/data komsu:test
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3001/api/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:3001/api/info | grep -q "Deneme Yönetim"
           curl -fsS http://127.0.0.1:3001/ | grep -qi "<html"
-          docker restart k && sleep 3 && curl -fsS http://127.0.0.1:3001/api/info | grep -q "Deneme Yönetim"
-          docker logs k | tail -5
+          docker restart komsu && sleep 3 && curl -fsS http://127.0.0.1:3001/api/info | grep -q "Deneme Yönetim"
+          docker logs komsu | tail -5
