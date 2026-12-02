@@ -15,3 +15,35 @@ test('Ay belirtilmiş ödeme başka ayın borcunu kapatmaz; eski kayıtlar tarih
  const s=accountStatement([{id:1,type:'Borçlandırma',amount:1000,date:'2026-11-01'},pay(2,1000,'2026-12-01','2026-12')],'2026-12-01');assert.equal(s.outstanding,1000);assert.equal(s.credit,1000);assert.equal(s.monthly.find(m=>m.period==='2026-11').status,'Ödeme bekliyor');assert.equal(s.monthly.find(m=>m.period==='2026-12').status,'Avans');
 });
 test('Boş hesap için ödeme veya borç üretilmez',()=>{const s=accountStatement([]);assert.deepEqual(s.monthly,[]);assert.deepEqual(s.payments,[]);assert.equal(s.balance,0);});
+
+test('Tolerans içinde faiz işlemez, aşılınca ihtar ve icra takibi aşamalarına geçilir',()=>{
+ const policy={toleranceDays:15,enforcementDays:90,interestRate:5,interestPeriod:'Aylık'};
+ const rec=[charge(1,1000,'2026-11','2026-11-20')];
+ assert.equal(accountStatement(rec,'2026-12-01',policy).stage,'Tolerans süresinde');
+ assert.equal(accountStatement(rec,'2026-12-01',policy).interest,0);
+ const ihtar=accountStatement(rec,'2026-12-20',policy);assert.equal(ihtar.stage,'İhtar');assert.equal(ihtar.maxDaysLate,30);assert.equal(ihtar.interest,50);assert.equal(ihtar.totalDue,1050);
+ assert.equal(accountStatement(rec,'2027-02-18',policy).stage,'İcra takibi');
+ assert.equal(accountStatement(rec,'2026-11-20',policy).stage,'Güncel');
+});
+test('Günlük, aylık ve yıllık faiz dönemleri doğru hesaplanır; ödenen borca faiz işlemez',()=>{
+ const rec=[charge(1,1000,'2026-10','2026-10-01')];
+ assert.equal(accountStatement(rec,'2026-10-31',{toleranceDays:0,interestRate:0.1,interestPeriod:'Günlük'}).interest,30);
+ assert.equal(accountStatement(rec,'2026-10-31',{toleranceDays:0,interestRate:3,interestPeriod:'Aylık'}).interest,30);
+ assert.equal(accountStatement(rec,'2027-10-01',{toleranceDays:0,interestRate:36.5,interestPeriod:'Yıllık'}).interest,365);
+ const paid=accountStatement([...rec,pay(2,1000,'2026-10-20','2026-10')],'2026-12-01',{toleranceDays:0,interestRate:5,interestPeriod:'Aylık'});
+ assert.equal(paid.interest,0);assert.equal(paid.stage,'Güncel');
+ const partial=accountStatement([...rec,pay(2,400,'2026-10-20','2026-10')],'2026-10-31',{toleranceDays:0,interestRate:3,interestPeriod:'Aylık'});
+ assert.equal(partial.interest,18);assert.equal(partial.charges[0].remaining,600);
+});
+
+test('Demo verisi: 3 yerleşke, Güneş Evleri bloklarında 30-40 daire, tüm takip aşamaları ve tedarikçiler',async()=>{
+ const {buildDemo}=await import('../scripts/demo-data.mjs');
+ const {records}=buildDemo('2026-12-01');
+ assert.equal(records.sites.length,3);assert.ok(records.sites.some(x=>x.type==='Apartman'));assert.ok(records.suppliers.length>=8);
+ assert.ok(records.transactions.some(t=>t.type==='Gider'&&t.supplier));
+ for(const b of records.buildings.filter(b=>['A','B','C'].includes(b.code))){const n=records.units.filter(u=>u.building===b.code).length;assert.ok(n>=30&&n<=40,b.code+': '+n);}
+ const stages=new Set(),credits=[];let interest=0;
+ for(const u of records.units){const b=records.buildings.find(x=>x.code===u.building);const s=accountStatement(records.transactions.filter(t=>t.unit===u.unit),'2026-12-01',b);stages.add(s.stage);interest+=s.interest;if(s.credit>0)credits.push(u.unit);}
+ for(const st of ['Güncel','İhtar','İcra takibi','Tolerans süresinde'])assert.ok(stages.has(st),st);
+ assert.ok(interest>0);assert.ok(credits.length>=5);
+});

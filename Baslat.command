@@ -6,7 +6,7 @@ if ! command -v node >/dev/null; then
   read -r
   exit 1
 fi
-if [ ! -d dist ]; then
+if [ ! -f dist/index.html ] || [ -n "$(find src index.html -newer dist/index.html 2>/dev/null | head -1)" ]; then
   npm run build || exit 1
 fi
 node server/index.mjs

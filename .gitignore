@@ -15,3 +15,10 @@ data/
 *.pem
 *.key
 coverage/
+data-demo/
+dist-demo/
+# Capacitor tarafından üretilen yerel klasörler
+mobile/node_modules/
+mobile/ios/
+mobile/android/
+Demo-Telefon.command
