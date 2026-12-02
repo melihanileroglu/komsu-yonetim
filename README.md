@@ -66,6 +66,28 @@ Yerleşkenin koordinatı girildiyse 3B bina OpenStreetMap karolarının (yakınl
 - Her istek sunucuda rol ve bina kapsamına göre denetlenir; istek gövdeleri boyut sınırlı; dosya sunumunda dizin dışına çıkma engellenir; fotoğraflar kendi kısıtlı CSP'leriyle sunulur.
 - Yönetim işlemleri (kayıt ekleme/düzenleme/silme, toplu yükleme, paket değişikliği) `audit` tablosuna kullanıcı, IP ve zamanla yazılır.
 
+## Görevler (kapıcı ve görevliler)
+
+Yönetici bir sakin talebini açıp **Görevliye ata** ile göreve dönüştürür ya da Görevler sayfasından yeni iş açar. Görevli (kapıcı, temizlik, teknik) "Görevli" yetkisiyle açılan hesabıyla girer; yalnızca kendi görevlerini, bina sohbetini ve yönetimle mesajlarını görür, borç ve kişisel bilgileri görmez. Görev atanınca görevliye uygulama içi bildirim ve (Netgsm tanımlıysa) SMS gider. Görevli "İşe başladım" / "Tamamlandı" (ne yapıldığı notuyla) dediğinde yönetime bildirim gider; bağlı talep "Çözüldü" olur ve sakine bildirilir.
+
+## Bildirimler
+
+Her rolün üst çubuğunda bir zil var: yeni talep, görev, görev durumu, talep durumu ve planlı kesinti bildirimleri. Uygulama 30 saniyede bir yenilenir. Tarayıcıda izin verilirse masaüstü bildirimi, mobil uygulamada `@capacitor/local-notifications` ile telefon bildirimi gösterilir. **Uygulama tamamen kapalıyken** gelen anlık bildirimler (push) için Firebase Cloud Messaging (Android) ve APNs (iOS) anahtarları gerekir; bunlar tanımlandığında sunucudaki `notifyUsers` aynı noktadan push gönderecek şekilde genişletilir.
+
+## Çevre ve planlı kesintiler
+
+- Sakin ve yönetim, yerleşkenin konumuna göre 2,5 km içindeki eczaneleri, aile sağlığı merkezlerini, sağlık kuruluşlarını ve hastaneleri görür (OpenStreetMap / Overpass). **Rota göster** araç rotasını OSRM ile haritaya çizer; telefonla arama bağlantısı vardır.
+- Nöbetçi eczaneler: sunucuda `COLLECTAPI_KEY` tanımlıysa CollectAPI'den il/ilçe bazında (1 saat önbellek). Tanımlı değilse sistem bunu açıkça söyler; demo örnek veri gösterir.
+- Planlı kesintiler (elektrik, su, doğalgaz): yönetim dağıtım şirketinin duyurusunu ilçe + mahalle(ler) ve saatle girer; yerleşkenin adresindeki mahalleyle eşleşen binalardaki sakinlere, yöneticilere ve görevlilere bildirim gider. `OUTAGE_FEED_URL` (JSON) tanımlanırsa sunucu saatte bir otomatik çeker. KCETAŞ / KASKİ / Kayserigaz için resmî bir makine-okunur kaynak bulunduğunda bu adrese uyarlanır.
+
+## Haftalık değerlendirme
+
+Sakinler her hafta temizlik, güvenlik, sessizlik, bakım ve yönetim iletişimini 1-5 puanlar (aynı hafta içinde değiştirebilir). Yönetim yalnızca bina ortalamalarını, haftalık eğilimi ve adsız yorumları görür.
+
+## İşlem kayıtları
+
+Genel yönetici "İşlem kayıtları" sayfasında girişleri, eklemeleri, düzenlemeleri, silmeleri, görev ve puan işlemlerini görür. Varsayılan son 7 gündür; tarih, kişi, işlem türü ve metinle filtrelenir. 7/30/90/365 günden eski kayıtlar tek tuşla temizlenir.
+
 ## Doğrulama
 
 ```sh

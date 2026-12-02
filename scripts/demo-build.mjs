@@ -220,6 +220,9 @@ export function demoUsers(residents, adminEmail = 'admin@komsu.local') {
   const users = [{ email: adminEmail, name: 'Melih Anıl Eroğlu', phone: '5320003838', role: 'admin', unit: '', buildings: '', label: 'Genel yönetici', note: 'tüm siteler ve apartmanlar' }];
   for (const [email, name, codes, label] of [['yonetici.a@komsu.local', 'Canan Aydın', 'A', 'A Blok'], ['yonetici.b@komsu.local', 'Tarık Özkan', 'B', 'B Blok'], ['yonetici.c@komsu.local', 'Sibel Korkmaz', 'C', 'C Blok'], ['yonetici.lale@komsu.local', 'Kerem Lale', 'L', 'Lale Apartmanı'], ['yonetici.cinar@komsu.local', 'Derya Çınar', 'CN1,CN2', 'Çınar Konutları (2 blok)']])
     users.push({ email, name, phone: '53300038' + String(users.length).padStart(2, '0'), role: 'manager', unit: '', buildings: codes, label: 'Bina yöneticisi', note: 'yalnızca ' + label });
+  // Görevliler (kapıcı, temizlik): yalnızca kendilerine atanan görevleri görür.
+  users.push({ email: 'kapici.a@komsu.local', name: 'Ahmet Yıldız', phone: '5321112233', role: 'staff', unit: '', buildings: 'A,B,C', label: 'Kapıcı', note: 'Güneş Evleri, görevleri görür' });
+  users.push({ email: 'kapici.lale@komsu.local', name: 'Fatma Şen', phone: '5332223344', role: 'staff', unit: '', buildings: 'L', label: 'Temizlik görevlisi', note: 'Lale Apartmanı' });
   const labels = { duzenli: 'düzenli ödüyor', ihtar: 'ihtar aşamasında', icra: 'icra takibinde', avans: 'avans ödemiş' };
   const counters = {};
   for (const r of residents) {

@@ -16,8 +16,8 @@ export function accountFor(unitRow,buildings,transactions,sites=[]){
  const legalStatus=override==='Otomatik'||statement.outstanding===0?statement.stage:override;
  return {...statement,unit:unitRow.unit,name:unitRow.name,note:unitRow.note||'',building:building?.code||'',buildingName:building?.name||'',site:site?String(site.id):'',siteName:site?.name||'',legalOverride:override,legalStatus};
 }
-export const ROLES=['admin','manager','resident'];
-const ROLE_LABEL={admin:'genel yönetici',manager:'bina yöneticisi',resident:'sakin'};
+export const ROLES=['admin','manager','staff','resident'];
+const ROLE_LABEL={admin:'genel yönetici',manager:'bina yöneticisi',staff:'görevli',resident:'sakin'};
 export const scopeOf=user=>user.role==='admin'?null:new Set(String(user.buildings||'').split(',').filter(Boolean));
 export function context(user,data){
  const sites=data.sites,buildings=data.buildings,units=data.units;
@@ -73,12 +73,18 @@ export function buildState(user,data){
  const all={buildings,units,sites,transactions,suppliers:list('suppliers')};
  return {account,building,site,siteName:site?.name||siteName,users:[],user:userInfo,sites:[],buildings:[],units:unitRow?[unitRow]:[],tower:building?towerOf(building,units):null,expenses:unitRow?expenseShare(unitRow,all):[],board:boardFor(user,unitRow,list('requests'),buildings,units),requests:list('requests').filter(r=>r.unit===user.unit),transactions:transactions.filter(r=>r.unit===user.unit&&r.type!=='Gider'),announcements:list('announcements').filter(forMe),staff:[],assets:[],suppliers:[]};
  }
+ // Görevli (kapıcı, teknik personel): yalnızca kendi görevleri ve çalıştığı binaların adları.
+ if(user.role==='staff'){
+  const mine=(data.tasks||[]).filter(t=>t.assignee===user.id);
+  const reqs=list('requests').filter(r=>mine.some(t=>t.request===r.id)).map(r=>({id:r.id,title:r.title,description:r.description,unit:r.unit,photos:r.photos||[],status:r.status}));
+  return {account:null,accounts:{},siteName,users:[],user:userInfo,sites:[],buildings:buildings.filter(b=>ctx.inScope(b.code)).map(b=>({code:b.code,name:b.name,site:b.site})),units:[],transactions:[],requests:reqs,announcements:[],staff:[],assets:[],suppliers:[],tasks:mine};
+ }
  const visibleUnits=units.filter(u=>ctx.visible('units',u));
  const accounts=Object.fromEntries(visibleUnits.map(u=>[u.unit,accountFor(u,buildings,transactions,sites)]));
- const order={admin:0,manager:1,resident:2};
+ const order={admin:0,manager:1,staff:2,resident:3};
  const allUsers=data.users.map(u=>({id:u.id,email:u.email||'',phone:formatPhone(u.phone||''),name:u.name,role:u.role,unit:u.unit,buildings:userBuildings(u)})).sort((a,b)=>order[a.role]-order[b.role]||b.id-a.id);
- const users=ctx.scope?allUsers.filter(u=>u.id===user.id||(u.role==='resident'&&ctx.scope.has(ctx.unitBuilding.get(u.unit)))):allUsers;
- return {account:null,accounts,siteName,users,user:userInfo,sites:sites.filter(x=>ctx.visible('sites',x)).map(x=>({...x,buildingCount:ctx.siteBuildings(x.id).length})),buildings:buildings.filter(b=>ctx.visible('buildings',b)),units:visibleUnits,transactions:transactions.filter(t=>ctx.visible('transactions',t)),...Object.fromEntries(['requests','announcements','staff','assets','suppliers'].map(k=>[k,list(k).filter(r=>ctx.visible(k,r))]))};
+ const users=ctx.scope?allUsers.filter(u=>u.id===user.id||(u.role==='resident'&&ctx.scope.has(ctx.unitBuilding.get(u.unit)))||(u.role==='staff'&&u.buildings.some(c=>ctx.scope.has(c)))):allUsers;
+ return {account:null,accounts,siteName,users,user:userInfo,sites:sites.filter(x=>ctx.visible('sites',x)).map(x=>({...x,buildingCount:ctx.siteBuildings(x.id).length})),buildings:buildings.filter(b=>ctx.visible('buildings',b)),units:visibleUnits,transactions:transactions.filter(t=>ctx.visible('transactions',t)),...Object.fromEntries(['requests','announcements','staff','assets','suppliers'].map(k=>[k,list(k).filter(r=>ctx.visible(k,r))])),tasks:(data.tasks||[]).filter(t=>ctx.inScope(t.building))};
 }
 
 // ——— Bina görünümü, gider şeffaflığı ve bina gündemi ———
@@ -143,7 +149,11 @@ export function contactsFor(user,users,ctx){
  }
  if(user.role==='manager'){
   const mine=new Set(userBuildings(user));
-  return others.filter(u=>(u.role==='resident'&&mine.has(bOf(u.unit)))||u.role==='admin'||(u.role==='manager'&&userBuildings(u).some(c=>mine.has(c)))).map(pub);
+  return others.filter(u=>(u.role==='resident'&&mine.has(bOf(u.unit)))||u.role==='admin'||(['manager','staff'].includes(u.role)&&userBuildings(u).some(c=>mine.has(c)))).map(pub);
+ }
+ if(user.role==='staff'){
+  const mine=new Set(userBuildings(user));
+  return others.filter(u=>u.role==='admin'||(['manager','staff'].includes(u.role)&&userBuildings(u).some(c=>mine.has(c)))).map(pub);
  }
  return others.map(pub);
 }

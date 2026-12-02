@@ -32,15 +32,17 @@ function fit(markers: Marker[], w: number, h: number) {
   return { lat: markers[0].lat, lng: markers[0].lng, z: MIN_Z };
 }
 
-export function MapView({ markers, selected, onSelect, onPick, height = 420, children, pickHint }: {
+export function MapView({ markers, selected, onSelect, onPick, height = 420, children, pickHint, route }: {
   markers: Marker[]; selected?: string; onSelect?: (id: string) => void; onPick?: (lat: number, lng: number) => void;
-  height?: number; children?: ReactNode; pickHint?: string;
+  height?: number; children?: ReactNode; pickHint?: string; route?: [number, number][] | null;
 }) {
+  // Rota varsa harita, işaretlerle birlikte rotanın tamamını gösterecek şekilde ortalanır.
+  const fitPts = route?.length ? [...markers, ...route.filter((_, i) => i % 5 === 0 || i === route.length - 1).map(([lat, lng], i) => ({ id: 'r' + i, lat, lng, label: '' }))] : markers;
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: height });
   const [view, setView] = useState<{ lat: number; lng: number; z: number } | null>(null);
   const drag = useRef<{ x: number; y: number; moved: boolean; cx: number; cy: number } | null>(null);
-  const markerKey = markers.map(m => `${m.id}:${m.lat}:${m.lng}`).join('|');
+  const markerKey = markers.map(m => `${m.id}:${m.lat}:${m.lng}`).join('|') + '|' + (route?.length || 0) + ':' + (route?.[0]?.join(',') || '');
 
   useEffect(() => {
     const el = box.current; if (!el) return;
@@ -57,9 +59,9 @@ export function MapView({ markers, selected, onSelect, onPick, height = 420, chi
     return () => el.removeEventListener('wheel', h);
   }, []);
   // Re-fit when the set of markers changes (e.g. another site was chosen).
-  useEffect(() => { if (size.w > 0) setView(fit(markers, size.w, size.h)); }, [markerKey, size.w > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (size.w > 0) setView(fit(fitPts, size.w, size.h)); }, [markerKey, size.w > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const v = view || fit(markers, size.w, size.h);
+  const v = view || fit(fitPts, size.w, size.h);
   const c = project(v.lat, v.lng, v.z);
   const left = c.x - size.w / 2, top = c.y - size.h / 2;
   const tiles = useMemo(() => {
@@ -99,9 +101,10 @@ export function MapView({ markers, selected, onSelect, onPick, height = 420, chi
   return <div className={'map' + (onPick ? ' picking' : '')} style={{ height }} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up}
 >
     <div className="map-tiles" aria-hidden="true">{tiles.map(t => <img key={t.key} src={t.url} alt="" draggable={false} referrerPolicy="strict-origin-when-cross-origin" style={{ left: t.x, top: t.y }} onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }} />)}</div>
+    {route && route.length > 1 && <svg className="map-route" width={size.w} height={size.h} aria-hidden="true"><polyline points={route.map(([lat, lng]) => { const p = project(lat, lng, v.z); return `${p.x - left},${p.y - top}`; }).join(' ')} /></svg>}
     {markers.map(m => { const p = project(m.lat, m.lng, v.z); return <button type="button" key={m.id} className={'map-marker tone-' + (m.tone || 'success') + (selected === m.id ? ' selected' : '')} style={{ left: p.x - left, top: p.y - top }} onClick={() => onSelect?.(m.id)} title={m.label}>
       <span className="pin" /><span className="map-label">{m.label}{m.badge && <em>{m.badge}</em>}</span></button>; })}
-    <div className="map-controls"><button type="button" aria-label="Yakınlaştır" onClick={() => zoomAt(1)}><Plus size={16} /></button><button type="button" aria-label="Uzaklaştır" onClick={() => zoomAt(-1)}><Minus size={16} /></button><button type="button" aria-label="Tümünü göster" onClick={() => setView(fit(markers, size.w, size.h))}><LocateFixed size={16} /></button></div>
+    <div className="map-controls"><button type="button" aria-label="Yakınlaştır" onClick={() => zoomAt(1)}><Plus size={16} /></button><button type="button" aria-label="Uzaklaştır" onClick={() => zoomAt(-1)}><Minus size={16} /></button><button type="button" aria-label="Tümünü göster" onClick={() => setView(fit(fitPts, size.w, size.h))}><LocateFixed size={16} /></button></div>
     {pickHint && <div className="map-hint">{pickHint}</div>}
     {children}
     <div className="map-attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> katkıda bulunanlar</div>
