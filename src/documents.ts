@@ -96,7 +96,10 @@ function previewDocument(html: string, fileName: string) {
   const close = document.createElement('button'); close.type = 'button'; close.className = 'secondary'; close.textContent = 'Kapat';
   const print = document.createElement('button'); print.type = 'button'; print.className = 'primary'; print.textContent = 'Yazdır / PDF';
   const title = document.createElement('b'); title.textContent = fileName;
-  bar.append(close, title, print);
+  // Telefonda belge dosya olarak paylaşılabilir (WhatsApp, e-posta, Dosyalar); açan kişi oradan yazdırabilir.
+  const share = document.createElement('button'); share.type = 'button'; share.className = 'secondary'; share.textContent = 'Paylaş';
+  share.onclick = () => { import('./native').then(m => m.saveFile(fileName.replace(/[\\/:*?"<>|]/g, '-') + '.html', new Blob([html], { type: 'text/html;charset=utf-8' }))); };
+  bar.append(close, title, share, print);
   const frame = document.createElement('iframe'); frame.title = fileName; frame.srcdoc = html;
   wrap.append(bar, frame);
   close.onclick = () => wrap.remove();

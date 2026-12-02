@@ -731,3 +731,19 @@ a.button{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
 @media(max-width:600px){.board-how{margin:0 16px 14px}.vote-btn{width:100%;justify-content:center}}
 .resident-header>div{min-width:0}.resident-header>div b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tower-stage{background:linear-gradient(180deg,#9fc0e6 0%,#c9dbef 38%,#e6ecef 55%,#d9e2d2 62%,#cbd7c1 100%)}
+
+/* ——— iOS / Android uygulaması ——— */
+html.native{-webkit-tap-highlight-color:transparent}
+html.native body{overscroll-behavior-y:none;-webkit-user-select:none;user-select:none}
+html.native input,html.native textarea,html.native [contenteditable],html.native .bubble p,html.native .detail-text{-webkit-user-select:text;user-select:text}
+/* iOS: içerik durum çubuğunun altından başlar; üstteki şerit ekranın rengini alır */
+html.platform-ios body{padding-top:env(safe-area-inset-top)}
+html.platform-ios body::before{content:'';position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top);background:var(--statusbar,#fff);z-index:200}
+html.platform-ios header,html.platform-ios .staff-top{top:env(safe-area-inset-top)}
+html.platform-ios .sidebar,html.platform-ios .resident-sidebar{top:env(safe-area-inset-top);height:calc(100dvh - env(safe-area-inset-top))}
+html.platform-ios .demo-banner{top:auto}
+html.platform-ios input,html.platform-ios select,html.platform-ios textarea{font-size:16px}
+html.native .gate{min-height:calc(100dvh - env(safe-area-inset-top))}
+.gate-demo-link{background:none;border:0;padding:6px 0 0;color:#cfc9ef;font-size:13.5px;text-align:left;cursor:pointer}.gate-demo-link b{color:var(--lamp);text-decoration:underline;text-underline-offset:3px}
+.gate-demo-link{color:#6b6787}.gate-demo-link b{color:#b45309}
+@media(max-width:480px){.resident-header-label{display:none!important}.resident-header>div{flex:1}}

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Camera, X, ImageOff } from 'lucide-react';
 import { photoUrl } from './api';
+import { useBack } from './native';
 
 export const MAX_PHOTOS = 3;
 /** Fotoğrafı en uzun kenarı 1280 px olacak şekilde küçültüp JPEG'e çevirir (konum gibi EXIF bilgileri de böylece silinir). */
@@ -42,6 +43,7 @@ function Thumb({ id, onOpen }: { id: number; onOpen: (src: string) => void }) {
 
 export function PhotoStrip({ ids }: { ids?: number[] }) {
   const [big, setBig] = useState('');
+  useBack(!!big, () => setBig(''));
   useEffect(() => { if (!big) return; const k = (e: KeyboardEvent) => e.key === 'Escape' && setBig(''); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [big]);
   if (!ids?.length) return null;
   return <><div className="photo-strip">{ids.map(id => <Thumb key={id} id={id} onOpen={setBig} />)}</div>

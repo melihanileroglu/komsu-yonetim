@@ -1,22 +1,21 @@
-# Mobil uygulamayı bulutta derler; bilgisayarınıza hiçbir şey kurmanız gerekmez.
-# Uygulama, demo verileriyle kendi içinde çalışan sürümdür (sunucu gerekmez).
+# iOS ve Android uygulamasını bulutta derler; bilgisayarınıza hiçbir şey kurmanız gerekmez.
+# Uygulama açılışta "Sunucu adresi" sorar; sunucusu olmayanlar "Demo ile deneyin" diyerek
+# verileri telefonda tutan demo modunda kullanabilir.
 # Çıktılar: Actions > ilgili çalıştırma > "Artifacts" bölümünden indirilir.
 name: Mobil uygulama
 
 on:
   workflow_dispatch:
-    inputs:
-      ios:
-        description: "iOS simülatör sürümünü de derle (macOS dakikası harcar)"
-        type: boolean
-        default: false
   push:
     branches: [main, "claude/**"]
-    paths: ["src/**", "mobile/**", "server/core.mjs", "server/ledger.mjs", "scripts/demo-build.mjs", ".github/workflows/mobile.yml"]
+    paths: ["src/**", "public/**", "index.html", "mobile/**", "server/core.mjs", "server/ledger.mjs", "server/ops.mjs", "server/nearby.mjs", "server/people.mjs", "server/media.mjs", "server/plans.mjs", "scripts/demo-build.mjs", ".github/workflows/mobile.yml"]
 
 concurrency:
   group: mobil-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  APP_VERSION: "1.1.0"
 
 jobs:
   web:
@@ -27,10 +26,10 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
-      - name: Uygulama içi demo sürümünü derle
-        run: KOMSU_DEMO=1 npm run build
+      - name: Uygulama arayüzünü derle
+        run: npm run build
       - uses: actions/upload-artifact@v4
-        with: { name: web-demo, path: dist-demo, retention-days: 3 }
+        with: { name: web, path: dist, retention-days: 3 }
 
   android:
     needs: web
@@ -38,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: web-demo, path: dist }
+        with: { name: web, path: dist }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
@@ -48,25 +47,31 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx cap add android
-          npx --yes @capacitor/assets@3 generate --android --assetPath resources --iconBackgroundColor '#1f3e8c' --splashBackgroundColor '#1f3e8c' || echo "simge üretilemedi, varsayılan simge kullanılıyor"
+          npx --yes @capacitor/assets@3 generate --android --assetPath resources --iconBackgroundColor '#1b1640' --iconBackgroundColorDark '#1b1640' --splashBackgroundColor '#1b1640' --splashBackgroundColorDark '#1b1640' || echo "::warning::simge üretilemedi, varsayılan simge kullanılıyor"
+          # Fotoğraf eklerken kamera kullanılabilsin.
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />#' android/app/src/main/AndroidManifest.xml
+          # Sürüm: 1.1.0 (derleme numarası her çalıştırmada artar).
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"$APP_VERSION\"/" android/app/build.gradle
           npx cap sync android
+          # Test sürümleri her seferinde aynı anahtarla imzalanır; yeni APK eskisinin üzerine kurulur.
+          mkdir -p ~/.android && cp debug.keystore ~/.android/debug.keystore
       - name: APK derle
         working-directory: mobile/android
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - run: cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "Komsu-${APP_VERSION}-${{ github.run_number }}.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: Komsu-Android-APK
-          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          path: Komsu-*.apk
           retention-days: 30
 
   ios:
     needs: web
-    if: github.event_name == 'workflow_dispatch' && inputs.ios
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: web-demo, path: dist }
+        with: { name: web, path: dist }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: iOS projesini oluştur
@@ -77,7 +82,15 @@ jobs:
           perl -pi -e "s/packageManager === 'SPM'\)/packageManager?.toUpperCase() === 'SPM')/" node_modules/@capacitor/cli/dist/index.js
           npx cap add ios --packagemanager SPM
           perl -pi -e "s/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/" ios/App/App.xcodeproj/project.pbxproj
-          for f in ios/App/App/Assets.xcassets/AppIcon.appiconset/*.png; do sips -s format png -z 1024 1024 resources/icon.png --out "$f"; done
+          perl -pi -e "s/MARKETING_VERSION = 1.0;/MARKETING_VERSION = $APP_VERSION;/; s/CURRENT_PROJECT_VERSION = 1;/CURRENT_PROJECT_VERSION = ${{ github.run_number }};/" ios/App/App.xcodeproj/project.pbxproj
+          npx --yes @capacitor/assets@3 generate --ios --assetPath resources --iconBackgroundColor '#1b1640' --splashBackgroundColor '#1b1640' --splashBackgroundColorDark '#1b1640' \
+            || for f in ios/App/App/Assets.xcassets/AppIcon.appiconset/*.png; do sips -s format png -z 1024 1024 resources/icon.png --out "$f"; done
+          # Fotoğraf ekleme için izin metinleri (olmazsa iOS uygulamayı kapatır) ve ad.
+          P=ios/App/App/Info.plist
+          plutil -replace CFBundleDisplayName -string "Komşu" "$P"
+          plutil -replace NSCameraUsageDescription -string "Bina gündemine sorun fotoğrafı eklemek için kamera kullanılır." "$P"
+          plutil -replace NSPhotoLibraryUsageDescription -string "Bina gündemine sorun fotoğrafı eklemek için fotoğraflarınız kullanılır." "$P"
+          plutil -replace ITSAppUsesNonExemptEncryption -bool NO "$P"
           npx cap sync ios
       - name: Simülatör için derle
         working-directory: mobile/ios/App

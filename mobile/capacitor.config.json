@@ -2,16 +2,38 @@
   "appId": "com.komsu.yonetim",
   "appName": "Komşu",
   "webDir": "../dist",
-  "backgroundColor": "#f3f5f9",
+  "backgroundColor": "#1b1640",
   "server": {
-    "androidScheme": "https",
-    "cleartext": true
+    "androidScheme": "https"
   },
   "android": {
-    "allowMixedContent": true
+    "allowMixedContent": false,
+    "backgroundColor": "#1b1640"
   },
   "ios": {
     "contentInset": "never",
-    "backgroundColor": "#f3f5f9"
+    "backgroundColor": "#1b1640",
+    "scheme": "Komsu"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": false,
+      "launchShowDuration": 3000,
+      "backgroundColor": "#1b1640",
+      "showSpinner": false,
+      "androidScaleType": "CENTER_CROP"
+    },
+    "StatusBar": {
+      "overlaysWebView": false,
+      "style": "DARK",
+      "backgroundColor": "#1b1640"
+    },
+    "Keyboard": {
+      "resize": "body",
+      "resizeOnFullScreen": true
+    },
+    "LocalNotifications": {
+      "iconColor": "#ffb547"
+    }
   }
 }

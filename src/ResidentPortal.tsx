@@ -4,6 +4,7 @@ import { PaymentMeter } from './Charts';
 import { SmoothChart, Donut, Building3D, SERIES, OTHER, type Tower } from './viz';
 import { PhotoPicker, PhotoStrip } from './Photos';
 import { NotificationBell, type Note } from './Notifications';
+import { saveFile, useBack } from './native';
 import { RatingForm, BuildingRating, type Ratings } from './Ratings';
 import { NearbyPage, type Outage } from './Nearby';
 import Messages, { unreadCount, type Contact, type Message, type Room, type RoomMessage } from './Messages';
@@ -23,7 +24,7 @@ const tabs = [['home', 'Hesabım', House], ['dues', 'Aidatlarım', Wallet], ['hi
 function saveCsv(name: string, rows: unknown[][]) {
   const csv = '\uFEFF' + rows.map(row => row.map(value => '"' + String(value ?? '').replace(/^[=+@-]/, "'$&").replace(/"/g, '""') + '"').join(';')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url);
+  URL.revokeObjectURL(url); saveFile(name, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
 }
 function Status({ value }: { value: string }) { return <span className={'resident-status ' + (['Ödendi', 'Çözüldü'].includes(value) ? 'success' : value === 'Gecikmiş' ? 'danger' : value === 'Kayıt yok' ? 'muted' : 'pending')}>{value}</span>; }
 export default function ResidentPortal({ data, logout, refresh }: { data: Data; logout: () => Promise<void>; refresh: () => Promise<void> }) {
@@ -53,6 +54,7 @@ export default function ResidentPortal({ data, logout, refresh }: { data: Data; 
   const currentMonth = account.monthly.find(m => m.period === today().slice(0, 7));
   const latestAnnouncements = [...data.announcements].sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.id - a.id);
   const go = (p: string) => { setPage(p); setMenu(false); setSearch(''); setStatus('Tümü'); };
+  useBack(page !== 'home', () => go('home')); useBack(menu, () => setMenu(false)); useBack(requestForm, () => setRequestForm(false));
   const exit = async () => { try { await logout(); } catch { setMessage('Çıkış yapılamadı. Bağlantınızı kontrol edip tekrar deneyin.'); } };
   useEffect(() => { const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(false); setRequestForm(false); } }; window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape); }, []);
   useEffect(() => { if (!message) return; const timer = setTimeout(() => setMessage(''), 5000); return () => clearTimeout(timer); }, [message]);

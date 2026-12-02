@@ -2,10 +2,12 @@
 // pencereler tek tek yanar, yerleşkelerden canlı olaylar akar.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Building2, House, ArrowLeft, MessageSquareText, ShieldCheck, UserPlus, LogIn } from 'lucide-react';
-import { login as apiLogin, register, verifyCode, resendCode, isNativeApp, getServer, setServer, type Challenge } from './api';
+import { login as apiLogin, register, verifyCode, resendCode, isNativeApp, getServer, setServer, isDemo, setMode, type Challenge } from './api';
+import { useStatusBar } from './native';
 
 type Mode = 'login' | 'register';
 export default function Login({ onDone }: { onDone: () => Promise<void> }) {
+  useStatusBar(true);
   const [mode, setMode] = useState<Mode>('login');
   const [role, setRole] = useState<'admin' | 'resident'>('admin');
   const [step, setStep] = useState<Challenge | null>(null);
@@ -21,12 +23,12 @@ export default function Login({ onDone }: { onDone: () => Promise<void> }) {
   const switchMode = (m: Mode) => { setMode(m); setStep(null); setError(''); };
 
   const submitLogin = (f: FormData) => run(async () => {
-    if (isNativeApp() && !__KOMSU_DEMO__) setServer(String(f.get('server') || ''));
+    if (isNativeApp() && !isDemo()) setServer(String(f.get('server') || ''));
     const r = await apiLogin(String(f.get('email')).trim(), String(f.get('password')), role);
     if ('twoFactor' in r) gotChallenge(r); else await onDone();
   });
   const submitRegister = (f: FormData) => run(async () => {
-    if (isNativeApp() && !__KOMSU_DEMO__) setServer(String(f.get('server') || ''));
+    if (isNativeApp() && !isDemo()) setServer(String(f.get('server') || ''));
     if (String(f.get('password')) !== String(f.get('repeat'))) throw Error('Şifreler eşleşmiyor');
     gotChallenge(await register({ firstName: String(f.get('firstName')), lastName: String(f.get('lastName')), phone: String(f.get('phone')), password: String(f.get('password')) }));
   });
@@ -66,7 +68,7 @@ export default function Login({ onDone }: { onDone: () => Promise<void> }) {
           {error && <p role="alert" className="error">{error}</p>}
           <button className="primary" disabled={busy}>{busy ? 'Kontrol ediliyor…' : 'Giriş yap'}</button>
           <p className="gate-note"><ShieldCheck size={15} />Telefonu kayıtlı hesaplarda girişte SMS ile tek kullanımlık kod istenir.</p>
-          {__KOMSU_DEMO__ && <DemoAccounts onPick={(a, r) => { setRole(r); setTimeout(() => { const f = document.querySelector('.gate-form') as HTMLFormElement | null; if (!f) return; (f.elements.namedItem('email') as HTMLInputElement).value = a; (f.elements.namedItem('password') as HTMLInputElement).value = 'Demo-komsu-2026'; f.requestSubmit(); }, 0); }} />}
+          {isDemo() && <DemoAccounts onPick={(a, r) => { setRole(r); setTimeout(() => { const f = document.querySelector('.gate-form') as HTMLFormElement | null; if (!f) return; (f.elements.namedItem('email') as HTMLInputElement).value = a; (f.elements.namedItem('password') as HTMLInputElement).value = 'Demo-komsu-2026'; f.requestSubmit(); }, 0); }} />}
         </form>
         : <form key="register" className="gate-form" onSubmit={e => { e.preventDefault(); submitRegister(new FormData(e.currentTarget)); }}>
           <h2>Komşu hesabı açın</h2>
@@ -86,8 +88,9 @@ export default function Login({ onDone }: { onDone: () => Promise<void> }) {
 }
 
 function ServerField() {
-  if (!isNativeApp() || __KOMSU_DEMO__) return null;
-  return <label>Sunucu adresi<input name="server" type="url" required inputMode="url" autoCapitalize="off" defaultValue={getServer()} placeholder="https://yonetim.siteniz.com" /><small>Yönetiminizin size verdiği adres.</small></label>;
+  if (!isNativeApp() || isDemo()) return null;
+  return <><label>Sunucu adresi<input name="server" type="url" required inputMode="url" autoCapitalize="off" defaultValue={getServer()} placeholder="https://yonetim.siteniz.com" /><small>Yönetiminizin size verdiği adres.</small></label>
+    <button type="button" className="gate-demo-link" onClick={() => { setMode('demo'); location.reload(); }}>Sunucu adresiniz yok mu? <b>Demo ile deneyin</b></button></>;
 }
 
 /** Telefonun üstünden kayan bildirim: demoda ve test sunucusunda SMS yerine kod burada görünür. */
@@ -98,7 +101,7 @@ function PhoneNotice({ code, onUse, onClose }: { code: string; onUse: () => void
       <span className="phone-notice-icon"><Building2 size={16} /></span>
       <span className="phone-notice-body"><span className="phone-notice-top"><b>KOMŞU</b><small>şimdi</small></span>
         <span>Doğrulama kodunuz: <b className="otp">{code}</b>. Kimseyle paylaşmayın.</span>
-        <small>{__KOMSU_DEMO__ ? 'Demo: SMS yerine burada gösterilir. Dokunun, kod otomatik girilsin.' : 'Test sunucusu: SMS sağlayıcısı ayarlı değil. Dokunarak doldurun.'}</small></span>
+        <small>{isDemo() ? 'Demo: SMS yerine burada gösterilir. Dokunun, kod otomatik girilsin.' : 'Test sunucusu: SMS sağlayıcısı ayarlı değil. Dokunarak doldurun.'}</small></span>
     </button>
   </div>;
 }

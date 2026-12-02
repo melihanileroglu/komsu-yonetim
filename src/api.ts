@@ -13,9 +13,12 @@ const store = {
 export const getServer = () => store.get('komsu.server') || __KOMSU_DEFAULT_SERVER__;
 export const setServer = (url: string) => store.set('komsu.server', url.trim().replace(/\/+$/, ''));
 const token = () => (isNativeApp() ? store.get('komsu.token') : '');
+/** Demo modu: GitHub Pages demosunda her zaman; telefon uygulamasında kullanıcı "Demo ile dene" derse (veriler cihazda kalır). */
+export const isDemo = () => __KOMSU_DEMO__ || (isNativeApp() && store.get('komsu.mode') === 'demo');
+export const setMode = (mode: 'demo' | 'server') => { store.set('komsu.mode', mode === 'demo' ? 'demo' : ''); store.set('komsu.token', ''); };
 
 export async function api(url: string, method = 'GET', body?: unknown) {
-  if (__KOMSU_DEMO__) { const { demoApi } = await import('./demo/backend'); return demoApi(url, method, body); }
+  if (isDemo()) { const { demoApi } = await import('./demo/backend'); return demoApi(url, method, body); }
   const base = isNativeApp() ? getServer() : '';
   if (isNativeApp() && !base) throw Error('Önce sunucu adresini girin');
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -51,7 +54,7 @@ export async function logout() {
 const photoCache = new Map<number, Promise<string>>();
 export function photoUrl(id: number): Promise<string> {
   if (!photoCache.has(id)) photoCache.set(id, (async () => {
-    if (__KOMSU_DEMO__) return (await api('photos/' + id)).url as string;
+    if (isDemo()) return (await api('photos/' + id)).url as string;
     const headers: Record<string, string> = {}; const t = token(); if (t) headers.Authorization = 'Bearer ' + t;
     const r = await fetch((isNativeApp() ? getServer() : '') + '/api/photos/' + id, { headers, credentials: isNativeApp() ? 'omit' : 'same-origin' });
     if (!r.ok) throw Error('Fotoğraf yüklenemedi');

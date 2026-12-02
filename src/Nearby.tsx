@@ -2,7 +2,10 @@
 // planlı elektrik / su / doğalgaz kesintileri. Yer verisi OpenStreetMap (Overpass), rota OSRM üzerinden gelir.
 import { useEffect, useMemo, useState } from 'react';
 import { Navigation, Phone, Cross, Hospital, Stethoscope, Zap, Droplets, Flame, Plus, Trash2, X, ExternalLink, Car, Footprints } from 'lucide-react';
-import { api } from './api';
+import { api, isNativeApp } from './api';
+import { openExternal } from './native';
+/** Telefonda dış bağlantılar sistem tarayıcısında / Haritalar uygulamasında açılır. */
+const ext = (url: string) => (e: React.MouseEvent) => { e.stopPropagation(); if (isNativeApp()) { e.preventDefault(); openExternal(url); } };
 import { MapView, type Marker } from './MapView';
 import { overpassQuery, parsePlaces, fmtDistance, neighborhoodOf, outageText, OUTAGE_TYPES } from '../server/nearby.mjs';
 
@@ -85,18 +88,18 @@ export function NearbyPage({ sites = [], site: fixed, outages = [], canManage, r
       <div className="wa-filters nearby-filters" role="tablist">{FILTERS.map(([k, l]) => <button key={k} role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => { setFilter(k); setRoute(null); setSel(''); }}>{l}</button>)}</div>
       <div className="nearby-body">
         <div className="nearby-list">
-          {filter === 'eczane' && <div className="nearby-note"><p>Bugün hangi eczanenin <b>nöbetçi</b> olduğu, il sağlık müdürlüğünün onayladığı resmî listede (e-Devlet) yayımlanır.</p><a className="secondary button edevlet" href={EDEVLET} target="_blank" rel="noreferrer"><ExternalLink size={14} />e-Devlet’te bugünün nöbetçi eczaneleri</a></div>}
+          {filter === 'eczane' && <div className="nearby-note"><p>Bugün hangi eczanenin <b>nöbetçi</b> olduğu, il sağlık müdürlüğünün onayladığı resmî listede (e-Devlet) yayımlanır.</p><a className="secondary button edevlet" href={EDEVLET} target="_blank" rel="noreferrer" onClick={ext(EDEVLET)}><ExternalLink size={14} />e-Devlet’te bugünün nöbetçi eczaneleri</a></div>}
           {!places && !error && <p className="form-note">Yakındaki yerler yükleniyor…</p>}
           {error && <p className="form-error">{error}</p>}
           {places && !list.length && <p className="form-note">2,5 km içinde kayıtlı yer bulunamadı.</p>}
           {list.slice(0, 25).map(p => <article key={p.id} className={'place' + (sel === p.id ? ' on' : '')} onClick={() => setSel(p.id)}>
             <div><b>{p.name}{p.duty && <em className="duty">{p.sample ? 'Nöbetçi (örnek)' : 'Nöbetçi'}</em>}</b><small>{[p.address, p.hours].filter(Boolean).join(' · ') || ({ eczane: 'Eczane', hastane: 'Hastane', asm: 'Aile sağlığı merkezi', klinik: 'Sağlık kuruluşu', dis: 'Diş' } as Record<string, string>)[p.kind]}</small></div>
             <span className="place-dist">{p.distance != null ? fmtDistance(p.distance) : ''}</span>
-            <div className="place-actions">{p.lat != null && <button className="primary" disabled={routing === p.id} onClick={e => { e.stopPropagation(); go(p); }}><Navigation size={15} />{routing === p.id ? 'Rota çiziliyor…' : 'Rota göster'}</button>}{p.lat != null && origin && <a className="secondary button" href={googleDirections(origin, { lat: p.lat, lng: p.lng! })} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}><ExternalLink size={14} />Google Haritalar</a>}{p.phone && <a className="secondary button" href={'tel:' + p.phone.replace(/[^\d+]/g, '')} onClick={e => e.stopPropagation()}><Phone size={15} />Ara</a>}</div>
+            <div className="place-actions">{p.lat != null && <button className="primary" disabled={routing === p.id} onClick={e => { e.stopPropagation(); go(p); }}><Navigation size={15} />{routing === p.id ? 'Rota çiziliyor…' : 'Rota göster'}</button>}{p.lat != null && origin && <a className="secondary button" href={googleDirections(origin, { lat: p.lat, lng: p.lng! })} target="_blank" rel="noreferrer" onClick={ext(googleDirections(origin, { lat: p.lat, lng: p.lng! }))}><ExternalLink size={14} />Google Haritalar</a>}{p.phone && <a className="secondary button" href={'tel:' + p.phone.replace(/[^\d+]/g, '')} onClick={e => e.stopPropagation()}><Phone size={15} />Ara</a>}</div>
           </article>)}
         </div>
         <div className="nearby-mapbox"><MapView markers={markers} selected={sel} onSelect={id => { const p = list.find(x => x.id === id); if (p) go(p); }} route={route?.points} height={460}>
-          {route && <div className="route-card"><b>{route.to.name}</b><span><Car size={14} />{(route.meters / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} km · {mins(route.seconds)}</span><span><Footprints size={14} />Yürüyerek yaklaşık {mins(route.meters / 1.3)}</span><a href={googleDirections(origin!, { lat: route.to.lat!, lng: route.to.lng! })} target="_blank" rel="noreferrer"><ExternalLink size={13} />Google Haritalar’da yol tarifi</a><button className="icon" aria-label="Rotayı kapat" onClick={() => { setRoute(null); setSel(''); }}><X size={15} /></button></div>}
+          {route && <div className="route-card"><b>{route.to.name}</b><span><Car size={14} />{(route.meters / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} km · {mins(route.seconds)}</span><span><Footprints size={14} />Yürüyerek yaklaşık {mins(route.meters / 1.3)}</span><a href={googleDirections(origin!, { lat: route.to.lat!, lng: route.to.lng! })} target="_blank" rel="noreferrer" onClick={ext(googleDirections(origin!, { lat: route.to.lat!, lng: route.to.lng! }))}><ExternalLink size={13} />Google Haritalar’da yol tarifi</a><button className="icon" aria-label="Rotayı kapat" onClick={() => { setRoute(null); setSel(''); }}><X size={15} /></button></div>}
         </MapView></div>
       </div>
       <p className="form-note nearby-foot">Yer bilgisi OpenStreetMap’ten, rota OSRM’den gelir; ikisi de ücretsizdir. “Google Haritalar” bağlantısı yol tarifini Google Haritalar’da açar. Acil durumda 112’yi arayın.</p>

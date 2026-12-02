@@ -5,6 +5,7 @@ import { api } from './api';
 import { PhotoStrip } from './Photos';
 import { NotificationBell, type Note } from './Notifications';
 import Messages, { unreadCount } from './Messages';
+import { useBack, useStatusBar } from './native';
 
 type Row = { id: number; [k: string]: any };
 const STATUS = ['Açık', 'Yapılıyor', 'Tamamlandı'] as const;
@@ -79,6 +80,7 @@ export function TasksPage({ data, refresh, notify }: { data: any; refresh: () =>
 /** Görevli ekranı: yalnızca kendi görevleri, bildirimler ve mesajlar. */
 export function StaffPortal({ data, logout, refresh }: { data: any; logout: () => void; refresh: () => Promise<void> }) {
   const [tab, setTab] = useState<'tasks' | 'done' | 'messages'>('tasks'); const [toast, setToast] = useState('');
+  useStatusBar(true); useBack(tab !== 'tasks', () => setTab('tasks'));
   const notify = (m: string) => { setToast(m); setTimeout(() => setToast(''), 3500); };
   const tasks: Row[] = data.tasks || [];
   const active = tasks.filter(t => t.status !== 'Tamamlandı').sort((a, b) => (a.priority === 'Acil' ? -1 : 0) - (b.priority === 'Acil' ? -1 : 0) || String(a.due || '9').localeCompare(String(b.due || '9')));

@@ -7,6 +7,8 @@ import { tableToRows, validateImport, maskTc, formatPhone } from '../server/peop
 
 type Row = { id: number; [k: string]: any };
 type Data = { buildings: Row[]; units: Row[]; sites?: Row[] };
+import { isNativeApp } from './api';
+import { saveFile } from './native';
 const TEMPLATE = 'sablon/sakin-listesi-sablonu.xlsx';
 
 export default function ImportModal({ data, onClose, refresh, notify }: { data: Data; onClose: () => void; refresh: () => Promise<void>; notify: (m: string) => void }) {
@@ -43,7 +45,7 @@ export default function ImportModal({ data, onClose, refresh, notify }: { data: 
   return <div className="overlay" onClick={onClose}><section className="modal wide import-modal" role="dialog" aria-modal="true" aria-labelledby="import-title" onClick={e => e.stopPropagation()}>
     <div className="modal-head"><div><span className="eyebrow">Daireler</span><h2 id="import-title">Excel ile sakin listesi yükle</h2></div><button className="icon" aria-label="Kapat" onClick={onClose}><X /></button></div>
     <ol className="import-steps">
-      <li><b>Şablonu indirin</b><span>Adı, soyadı, daire no, T.C. kimlik no, cep telefonu, e-posta, sakin türü ve aylık aidat sütunları hazır.</span><a className="secondary" href={TEMPLATE} download><Download size={16} />Excel şablonu</a></li>
+      <li><b>Şablonu indirin</b><span>Adı, soyadı, daire no, T.C. kimlik no, cep telefonu, e-posta, sakin türü ve aylık aidat sütunları hazır.</span><a className="secondary" href={TEMPLATE} download onClick={async e => { if (!isNativeApp()) return; e.preventDefault(); const r = await fetch(TEMPLATE); await saveFile("sakin-listesi-sablonu.xlsx", await r.blob()); }}><Download size={16} />Excel şablonu</a></li>
       <li><b>Binayı seçin</b><span>Daire numaraları bu binaya göre eşleşir (12 → {building}-12).</span>
         <select value={building} onChange={e => setBuilding(e.target.value)}>{data.buildings.map(b => <option key={b.code} value={b.code}>{site(b.code) && site(b.code) !== b.name ? site(b.code) + ' · ' : ''}{b.name}</option>)}</select></li>
       <li><b>Doldurduğunuz dosyayı yükleyin</b><span>.xlsx veya .csv. Mevcut daireler güncellenir, yeni daireler eklenir; hiçbir daire silinmez.</span>

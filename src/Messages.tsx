@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Send, MessageCirclePlus, ArrowLeft, Search, Building2, CheckCheck, Check } from 'lucide-react';
 import { api } from './api';
+import { useBack } from './native';
 
 export type Contact = { id: number; name: string; role: string; unit: string; building: string; inactive?: boolean };
 export type Message = { id: number; from: number; to: number; body: string; at: number; read: number };
@@ -30,6 +31,7 @@ export default function Messages({ me, contacts = [], messages = [], rooms = [],
   const [filter, setFilter] = useState<'all' | 'room' | 'dm'>('all');
   const [q, setQ] = useState('');
   const end = useRef<HTMLDivElement>(null);
+  useBack(!!open, () => setOpen(null)); useBack(picking, () => setPicking(false));
   useEffect(() => { if (initialPeer) setOpen('dm:' + initialPeer); }, [initialPeer]);
   useEffect(() => { const t = setInterval(() => { refresh().catch(() => {}); }, 15000); return () => clearInterval(t); }, []);
   const byId = useMemo(() => new Map(contacts.map(c => [c.id, c])), [contacts]);

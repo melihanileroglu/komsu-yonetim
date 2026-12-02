@@ -1,16 +1,24 @@
 # Komşu mobil uygulaması (iOS ve Android)
 
-Uygulama [Capacitor](https://capacitorjs.com) ile yapılır: web arayüzü (`../dist`) iOS ve Android uygulamasının içine paketlenir. Sakinler ve yöneticiler aynı uygulamayı kullanır; giriş yapan hesabın rolüne göre sakin portalı veya yönetim paneli açılır.
+Uygulama [Capacitor](https://capacitorjs.com) ile yapılır: web arayüzü (`../dist`) iOS ve Android uygulamasının içine paketlenir. Sakinler, yöneticiler ve görevliler aynı uygulamayı kullanır; giriş yapan hesabın rolüne göre sakin portalı, yönetim paneli veya görevli ekranı açılır.
 
-Uygulama verileri telefona kopyalamaz; her açılışta sizin Komşu sunucunuza bağlanır. İlk girişte **Sunucu adresi** sorulur (ör. `https://yonetim.siteniz.com`). Oturum 30 gün geçerlidir ve uygulamada Bearer token ile tutulur; web sürümü ise HttpOnly çerez kullanmaya devam eder.
+## Uygulamada neler var
 
-## Bulutta derleme (önerilen, bilgisayara kurulum gerekmez)
+- **Açılış:** Sunucu adresi sorulur (ör. `https://yonetim.siteniz.com`). Sunucusu olmayanlar **Demo ile deneyin** der; demo verileri yalnızca telefonda tutulur, "Sunucuya bağlan" ile çıkılır.
+- **Oturum:** 30 gün geçerli, cihazda Bearer token ile tutulur.
+- **Telefon özellikleri:** marka renginde açılış ekranı ve simge, durum çubuğu rengi, Android geri tuşu (önce açık pencere/sohbet kapanır, sonra ana sayfaya döner, en sonda uygulamadan çıkar), uygulama öne gelince verilerin yenilenmesi, iOS çentik/güvenli alan desteği.
+- **Bildirimler:** uygulama açıkken yeni bildirimler telefon bildirimi olarak görünür (`@capacitor/local-notifications`). Uygulama kapalıyken gelen bildirimler (Firebase/APNs) ürünün son aşamasında eklenecek.
+- **Dosyalar:** CSV dışa aktarma, Excel şablonu ve makbuz/borç dökümü telefonda paylaşım menüsüyle açılır (WhatsApp, e-posta, Dosyalar). Fotoğraf eklerken kamera veya galeri kullanılır.
+- **Dış bağlantılar:** Google Haritalar yol tarifi Haritalar uygulamasında, e-Devlet nöbetçi eczane sayfası sistem tarayıcısında açılır.
 
-Uygulama GitHub Actions üzerinde derlenir (`.github/workflows/mobile.yml`). Bu derlemeler demo verileriyle kendi içinde çalışan sürümdür; sunucu gerekmez.
+## Bulutta derleme (bilgisayara kurulum gerekmez)
 
-- **Android:** `src/` veya `mobile/` değiştiğinde her push'ta otomatik derlenir. GitHub'da **Actions → Mobil uygulama → son çalıştırma → Artifacts → Komsu-Android-APK** dosyasını indirip telefona kurun (Android, "bilinmeyen kaynaklardan yükleme" izni ister).
-- **iOS:** macOS dakikası harcadığı için yalnızca elle başlatılır: **Actions → Mobil uygulama → Run workflow → "iOS simülatör sürümünü de derle"** işaretleyin. Çıkan `Komsu-iOS-Simulator.zip`, tarayıcıda çalışan bir iPhone simülatörüne (ör. appetize.io) yüklenerek denenebilir. Gerçek iPhone'a kurmak ve App Store'a göndermek için Apple Developer hesabı (yıllık ücretli) ve imzalama ayarı gerekir.
-- **Kurulum gerektirmeyen yol (PWA):** Sitenin linkini telefonda açıp **Paylaş → Ana Ekrana Ekle** (iPhone) veya **⋮ → Uygulamayı yükle** (Android) deyin; uygulama simgesiyle tam ekran açılır.
+Her push'ta `.github/workflows/mobile.yml` çalışır:
+
+- **Android:** **Actions → Mobil uygulama → son çalıştırma → Artifacts → Komsu-Android-APK**. ZIP içindeki `.apk` dosyasını telefona atıp açın (Android "bilinmeyen kaynaklardan yükleme" izni ister). Test sürümleri hep aynı anahtarla (`debug.keystore`, yalnızca test içindir) imzalanır; yeni APK eskisinin üzerine kurulur.
+- **iOS:** **Artifacts → Komsu-iOS-Simulator**. Bu, Mac'teki iPhone simülatöründe veya appetize.io gibi tarayıcıda çalışan simülatörlerde açılır. Gerçek iPhone'a kurmak (TestFlight) ve App Store için **Apple Developer hesabı** (yıllık ücretli) ile imzalama gerekir.
+- **Mağazalara çıkış:** Google Play için Play Console hesabı ve ayrı bir yükleme anahtarı (GitHub Secrets'ta saklanır), App Store için Apple Developer hesabı ve sertifikalar gerekir. Bu adımlar ürün tamamlandığında yapılacak.
+- **Kurulum gerektirmeyen yol (PWA):** Sitenin linkini telefonda açıp **Paylaş → Ana Ekrana Ekle** (iPhone) veya **⋮ → Uygulamayı yükle** (Android).
 
 ## Kendi bilgisayarınızda derlemek (isteğe bağlı)
 
@@ -51,7 +59,7 @@ Arayüzde değişiklik yaptıktan sonra `npm run sync` (mobile klasöründe) yet
 
 ## Canlıya çıkmadan önce
 
-- Sunucuyu **HTTPS** ile yayınlayın. `capacitor.config.json` içindeki `"cleartext": true` ve `"allowMixedContent": true` ayarları yalnızca yerel ağda HTTP ile denemek içindir; mağaza sürümünde kaldırın.
+- Sunucuyu **HTTPS** ile yayınlayın; uygulama HTTP bağlantıya izin vermez.
 - `appId` (`com.komsu.yonetim`) ve `appName` değerlerini kendi şirketinize göre değiştirin; App Store ve Google Play'de bu kimlik sonradan değiştirilemez.
 - iOS için Apple Developer hesabı (imzalama, TestFlight), Android için Google Play Console hesabı ve imzalama anahtarı gerekir.
 - Makbuz ve borç dökümü uygulamada tam ekran önizleme olarak açılır; **Yazdır / PDF** düğmesi sistemin yazdırma penceresini çağırır. Bu, cihazda test edilmelidir: Android WebView yazdırmayı desteklemezse bir yazdırma eklentisi (ör. Capacitor için bir printer eklentisi) eklenmelidir.

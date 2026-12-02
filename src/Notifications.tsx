@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bell, CheckCheck, X } from 'lucide-react';
 import { api } from './api';
+import { useBack } from './native';
 
 export type Note = { id: number; title: string; body: string; link: string; at: number; read: number };
 const SEEN = 'komsu.notified';
@@ -37,6 +38,7 @@ export function NotificationBell({ items = [], refresh, onOpen }: { items?: Note
   const [perm, setPerm] = useState(systemNotificationsOn());
   const box = useRef<HTMLDivElement>(null);
   const unread = items.filter(n => !n.read).length;
+  useBack(open, () => setOpen(false));
   useSystemNotifications(items);
   useEffect(() => { if (!open) return; const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); }; const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false); document.addEventListener('mousedown', close); document.addEventListener('keydown', esc); return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); }; }, [open]);
   const readAll = async () => { await api('notifications/read', 'POST', {}).catch(() => {}); await refresh(); };
