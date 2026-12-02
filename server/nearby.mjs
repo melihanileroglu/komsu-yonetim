@@ -1,4 +1,4 @@
-// Binanın çevresi: sağlık kuruluşları (OpenStreetMap/Overpass), nöbetçi eczaneler (sağlayıcı anahtarıyla)
+// Binanın çevresi: sağlık kuruluşları ve eczaneler (OpenStreetMap/Overpass, ücretsiz), nöbet listesi için e-Devlet bağlantısı
 // ve planlı kesintiler (elektrik, su, doğalgaz). Sunucu ve tarayıcıdaki demo aynı kuralları kullanır.
 export const OUTAGE_TYPES=['Elektrik','Su','Doğalgaz'];
 export const PLACE_KINDS={eczane:'Eczane',hastane:'Hastane',asm:'Aile sağlığı merkezi',klinik:'Sağlık kuruluşu',dis:'Diş'};
@@ -26,11 +26,6 @@ export function parsePlaces(json,origin){
   out.push({id:`${e.type}/${e.id}`,kind:kindOf(t),name:t.name,lat,lng,address,phone:t.phone||t['contact:phone']||'',hours:t.opening_hours||'',distance:distance(origin,{lat,lng})});
  }
  return out.sort((a,b)=>a.distance-b.distance);
-}
-/** CollectAPI "dutyPharmacy" yanıtı → nöbetçi eczane listesi. */
-export function parseDuty(json,origin){
- return (json?.result||[]).map((p,i)=>{const [lat,lng]=String(p.loc||'').split(',').map(Number);const has=Number.isFinite(lat)&&Number.isFinite(lng);
-  return {id:'duty/'+i,kind:'eczane',duty:true,name:p.name,address:p.address||'',phone:p.phone||'',district:p.dist||'',...(has?{lat,lng,distance:origin?distance(origin,{lat,lng}):null}:{})};}).sort((a,b)=>(a.distance??1e9)-(b.distance??1e9));
 }
 /** "Bahçelievler Mah. Park 3. Sk." → "bahçelievler" (eşleştirme için sade biçim). */
 export const norm=s=>tr(s).replace(/\s+(mahallesi|mah\.?|mh\.?)$/,'').replace(/[^a-zçğıöşü0-9 ]/g,'').trim();

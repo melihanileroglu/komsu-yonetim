@@ -3,7 +3,7 @@ import { normalizePolicy, INTEREST_PERIODS } from './ledger.mjs';
 import { today, buildingCodeOf, SITE_TYPES, SUPPLIER_CATEGORIES, LEGAL_OVERRIDES, ROLES, context, userBuildings, buildState, contactsFor, MESSAGE_MAX, roomsFor, senderFor } from './core.mjs';
 import { parsePhoto, MAX_PHOTOS } from './media.mjs';
 import { PLANS, planById, quotaError } from './plans.mjs';
-import { validateOutage, activeOutages, affects, outageText, parseDuty } from './nearby.mjs';
+import { validateOutage, activeOutages, affects, outageText } from './nearby.mjs';
 import { TASK_STATUSES, validateTask, taskNotice, managersOf, residentsOf, validateRating, ratingSummary, isoWeek, auditFilter, auditPage, auditLabel } from './ops.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import { normalizePhone, formatPhone, maskPhone, validateImport, importedUnit, otpCode, otpMessage, OTP_TTL_MS, OTP_MAX_ATTEMPTS } from './people.mjs';
@@ -51,7 +51,7 @@ async function pullOutageFeed(){
  }catch(e){console.warn('Kesinti kaynağı okunamadı:',e.message);}
 }
 if(process.env.NODE_ENV!=='test'){setTimeout(pullOutageFeed,5000).unref?.();setInterval(pullOutageFeed,3600000).unref?.();}
-const dutyCache=new Map();
+
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_phone ON users(phone) WHERE phone IS NOT NULL; CREATE TABLE IF NOT EXISTS otps(id TEXT PRIMARY KEY,purpose TEXT,user_id INTEGER,phone TEXT,code_hash TEXT,payload TEXT,expires INTEGER,attempts INTEGER,created INTEGER)');
 const sessionKey=t=>createHash('sha256').update(String(t)).digest('hex');
 const hashPassword=(pass,salt)=>scryptSync(pass,salt,64).toString('hex');
@@ -331,15 +331,6 @@ export const server=http.createServer(async(req,res)=>{try{
   const oid=Number(db.prepare("INSERT INTO records(kind,data) VALUES('outages',?)").run(JSON.stringify({...o,createdBy:user.id,createdAt:Date.now()})).lastInsertRowid);const r=await announceOutage(o,ctx.scope);audit('POST outages',`${o.type} · ${o.district}`);return json(res,200,{ok:true,id:oid,...r});}
  if(req.method==='DELETE'&&outMatch[1]){const row=recordsOf('outages').find(x=>x.id===Number(outMatch[1]));if(!row)return json(res,404,{error:'Kayıt bulunamadı'});if(user.role!=='admin'&&row.createdBy!==user.id)return adminOnly();db.prepare('DELETE FROM records WHERE id=?').run(row.id);audit('DELETE outages',row.type);return json(res,200,{ok:true});}
  return json(res,405,{error:'Desteklenmeyen işlem'});
- }
- // Nöbetçi eczaneler: COLLECTAPI_KEY tanımlıysa CollectAPI'den il/ilçe bazında, 1 saat önbellekli.
- if(url.pathname==='/api/duty-pharmacies'&&req.method==='GET'){
- const site=ctx.sites.find(x=>String(x.id)===url.searchParams.get('site'))||null;
- const key=process.env.COLLECTAPI_KEY;if(!key||!site)return json(res,200,{source:null,items:[]});
- const ck=`${site.city}|${site.district}`;const hit=dutyCache.get(ck);
- if(hit&&Date.now()-hit.at<3600000)return json(res,200,{source:'CollectAPI',items:parseDuty(hit.json,site.lat!=null?{lat:Number(site.lat),lng:Number(site.lng)}:null)});
- try{const r=await fetch(`https://api.collectapi.com/health/dutyPharmacy?il=${encodeURIComponent(site.city||'Kayseri')}&ilce=${encodeURIComponent(site.district||'')}`,{headers:{authorization:'apikey '+key,'content-type':'application/json'},signal:AbortSignal.timeout(10000)});const j=await r.json();dutyCache.set(ck,{at:Date.now(),json:j});return json(res,200,{source:'CollectAPI',items:parseDuty(j,site.lat!=null?{lat:Number(site.lat),lng:Number(site.lng)}:null)});}
- catch{return json(res,200,{source:'CollectAPI',items:[],error:'Nöbetçi eczane listesi şu an alınamadı'});}
  }
  // Görevliler yalnızca yukarıdaki uçları (durum, mesaj, görev, bildirim) kullanır.
  if(user.role==='staff')return json(res,403,{error:'Bu işlem için yönetici yetkisi gerekiyor'});

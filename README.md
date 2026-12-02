@@ -50,9 +50,9 @@ WhatsApp benzeri sohbet ekranı: solda sohbet listesi (Tümü / Bina / Kişiler)
 
 Sakin talep açarken en fazla **3 fotoğraf** ekleyebilir. Fotoğraf cihazda en uzun kenarı 1280 px olacak şekilde küçültülüp JPEG'e çevrilir (konum gibi EXIF bilgileri silinir). Sunucu yalnızca JPEG/PNG/WebP kabul eder; tür dosyanın ilk baytlarından anlaşılır, en fazla 1,5 MB. Fotoğrafı talebi açan daire ve yetkili yöneticiler görür; gündemde paylaşılan taleplerde aynı binadaki sakinler de görür.
 
-## 3B bina harita üzerinde
+## 3B bina
 
-Yerleşkenin koordinatı girildiyse 3B bina OpenStreetMap karolarının (yakınlık 19, ~240 m) üzerine oturtulur; "Harita zemini" kutusuyla kapatılabilir. Google Haritalar / Street View görüntüleri kullanım koşulları gereği kopyalanamadığı için açık kaynak OSM kullanılır.
+Bina, kat ve daire sayısına göre CSS 3B ile çizilir: sıvalı cephe ve kat bantları, çerçeveli pencereler, cam korkuluklu balkonlar, granit kaplı zemin kat ve giriş kapısı, çatıda güneş panelleri; çevrede çim, kaldırım ve ağaçlar. Sürükleyerek döndürülür, daireye dokunulunca bilgisi açılır.
 
 ## Lisans paketleri
 
@@ -76,8 +76,9 @@ Her rolün üst çubuğunda bir zil var: yeni talep, görev, görev durumu, tale
 
 ## Çevre ve planlı kesintiler
 
-- Sakin ve yönetim, yerleşkenin konumuna göre 2,5 km içindeki eczaneleri, aile sağlığı merkezlerini, sağlık kuruluşlarını ve hastaneleri görür (OpenStreetMap / Overpass). **Rota göster** araç rotasını OSRM ile haritaya çizer; telefonla arama bağlantısı vardır.
-- Nöbetçi eczaneler: resmî liste e-Devlet'teki "TİTCK - Nöbetçi Eczane Sorgulama" hizmetinde yayımlanır; uygulama bu sayfaya bağlantı verir. Resmî kaynakların makine-okunur (API) bir servisi yoktur. Türk Eczacıları Birliği veya Kayseri Eczacı Odası ile veri paylaşımı anlaşması yapılırsa liste doğrudan uygulamada gösterilir. İsteğe bağlı olarak `COLLECTAPI_KEY` tanımlanırsa ücretli CollectAPI servisi kullanılır (1 saat önbellek).
+- Sakin ve yönetim, yerleşkenin konumuna göre 2,5 km içindeki eczaneleri, aile sağlığı merkezlerini, sağlık kuruluşlarını ve hastaneleri görür (OpenStreetMap / Overpass). **Rota göster** araç rotasını OSRM ile haritaya çizer (ücretsiz); telefonla arama bağlantısı vardır.
+- Nöbetçi eczaneler: resmî liste e-Devlet'teki "TİTCK - Nöbetçi Eczane Sorgulama" hizmetinde yayımlanır; uygulama bu sayfaya bağlantı verir. Ücretli servis kullanılmaz. Türk Eczacıları Birliği veya Kayseri Eczacı Odası ile veri paylaşımı anlaşması yapılırsa liste doğrudan uygulamada gösterilebilir.
+- Yol tarifi: haritada rota OSRM ile çizilir; "Google Haritalar" bağlantısı tarifi Google Haritalar'da (telefonda Haritalar uygulamasında) açar.
 - Planlı kesintiler (elektrik, su, doğalgaz): yönetim dağıtım şirketinin duyurusunu ilçe + mahalle(ler) ve saatle girer; yerleşkenin adresindeki mahalleyle eşleşen binalardaki sakinlere, yöneticilere ve görevlilere bildirim gider. `OUTAGE_FEED_URL` (JSON) tanımlanırsa sunucu saatte bir otomatik çeker. KCETAŞ / KASKİ / Kayserigaz için resmî bir makine-okunur kaynak bulunduğunda bu adrese uyarlanır.
 
 ## Haftalık değerlendirme

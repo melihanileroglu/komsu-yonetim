@@ -193,7 +193,7 @@ tbody tr:hover td{background:#faf9fd}
 }
 
 /* Onay bekleyen sakin */
-.pending{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(120% 70% at 50% 0%,#2c2160 0%,var(--night) 60%)}
+.pending-page{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(120% 70% at 50% 0%,#2c2160 0%,var(--night) 60%)}
 .pending-card{background:#fff;border-radius:28px;padding:36px;max-width:480px;display:grid;gap:14px}
 .pending-card h1{font-family:var(--display);font-weight:800;font-size:30px;letter-spacing:-1px;color:var(--night);margin:0}
 
@@ -502,16 +502,6 @@ td.wrap-cell{min-width:180px;max-width:260px}
 .photo-lightbox .icon{position:fixed;top:18px;right:18px;background:#fff;border-radius:50%}
 @media (prefers-reduced-motion:reduce){.photo-loading{animation:none}.photo-thumb img{transition:none}}
 
-/* 3B bina harita üzerinde */
-.tower-stage.on-map{background:linear-gradient(180deg,#a9c6ea 0%,#d6e3f3 46%,#e9edf2 62%)}
-.tower-ground.map-ground{background:#e9e4dc;border-radius:0}
-.map-ground{position:absolute;left:0;top:0;-webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent 100%);mask-image:radial-gradient(closest-side,#000 62%,transparent 100%)}
-.map-ground img{position:absolute;width:256px;height:256px;filter:saturate(.8) brightness(1.02);user-select:none;pointer-events:none}
-.on-map .tower-shadow{background:#1b164052}
-.tower-map-toggle{position:absolute;left:12px;top:12px;display:grid;gap:2px;background:#ffffffd9;padding:6px 10px;border-radius:10px;font-size:12.5px;color:var(--night);max-width:60%;backdrop-filter:blur(4px)}
-.tower-map-toggle label{display:flex;gap:6px;align-items:center;font-weight:600;cursor:pointer}
-.tower-map-toggle small{color:var(--ink-3);font-size:11.5px}
-.tower-attrib{position:absolute;right:10px;bottom:8px;font-size:10.5px;color:#3d3a52;background:#ffffffcc;padding:2px 6px;border-radius:6px}
 
 /* Lisans paketi */
 .plan-card{margin-bottom:18px}
@@ -533,9 +523,6 @@ td.wrap-cell{min-width:180px;max-width:260px}
 .plan-current{display:inline-flex;gap:5px;align-items:center;color:var(--night)!important;font-weight:700;font-size:12.5px!important;margin-top:4px}
 .plan .secondary{margin-top:4px}
 @media(max-width:600px){.plan-head{flex-direction:column}.plan-usage{justify-items:start}}
-.tower-map-toggle label{display:flex!important;flex-direction:row;gap:7px;align-items:center;margin:0;font-size:12.5px}
-.tower-map-toggle input{width:15px;height:15px;margin:0;accent-color:var(--night)}
-.tower-map-toggle{text-align:left;justify-items:start}
 .messenger{grid-template-rows:minmax(0,1fr)}
 .messenger-thread,.messenger-list{min-height:0}
 .panel.plan-card{padding:24px}
@@ -687,3 +674,60 @@ a.button{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
 .pager span{min-width:72px;text-align:center;font-size:14px;color:var(--ink-3);font-variant-numeric:tabular-nums}.pager span b{color:var(--night)}
 .pager .icon{width:36px;height:36px;border:1px solid var(--line);border-radius:10px;background:#fff}.pager .icon:disabled{opacity:.35;cursor:default}
 .nearby-note p{margin:0 0 8px}.nearby-note .edevlet{height:32px;font-size:12.5px;padding:0 10px;background:#fff}
+
+/* ——— 3B bina: daha gerçekçi malzeme ve çevre ——— */
+.tower-stage{background:linear-gradient(180deg,#9fc0e6 0%,#c9dbef 40%,#e8eef4 58%,#dfe6dc 58.2%,#cfdac6 100%)}
+.tower-lawn{position:absolute;left:0;top:0;transform:rotateX(90deg) translateZ(-1px);background:radial-gradient(closest-side,#8fb07a 0%,#9dbb86 55%,#cfdac600 100%);border-radius:50%}
+.tower-pave{position:absolute;left:0;top:0;transform:rotateX(90deg);background:#d9d4ca;background-image:linear-gradient(90deg,#0000000d 1px,transparent 1px),linear-gradient(#0000000d 1px,transparent 1px);background-size:14px 14px;border-radius:6px;box-shadow:0 0 0 3px #c4beb2}
+.tower-path{position:absolute;left:0;top:0;transform:rotateX(90deg) translateZ(.5px);transform-origin:50% 0;background:#cfc9bd;background-image:linear-gradient(#00000012 1px,transparent 1px);background-size:100% 12px}
+.tower-shadow{background:#1b164038;filter:blur(8px)}
+.tree{position:absolute;left:0;top:0;transform-style:preserve-3d}
+.tree-plane{position:absolute;left:-22px;top:0;width:44px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;transform-origin:50% 100%}
+.tree-plane i{order:2;width:4px;height:30%;background:linear-gradient(90deg,#6b4f3a,#8a6a50)}
+.tree-plane b{order:1;width:44px;flex:1;border-radius:50% 50% 46% 46%;background:radial-gradient(circle at 38% 32%,#8fbf6a 0%,#5f9a4a 45%,#3f7438 100%);box-shadow:inset -4px -6px 0 #2f5d2c55}
+/* Cephe: sıcak sıva, kat bantları, yönlü ışık */
+.flat .face{background:linear-gradient(180deg,#f7f3ea 0%,#efe9dd 100%);box-shadow:inset 0 -4px 0 #d8d0c1,inset 0 -5px 0 #b9b2a5,inset 0 0 0 .5px #cfc7b8}
+.flat .face.l{background:linear-gradient(180deg,#ddd6c8,#d2cbbd);box-shadow:inset 0 -4px 0 #c2baab,inset 0 -5px 0 #a8a093}
+.flat .face.r{background:linear-gradient(180deg,#e9e3d6,#e0d9cb);box-shadow:inset 0 -4px 0 #cbc3b4,inset 0 -5px 0 #b0a89a}
+.flat .face.b{background:#e4ded1}
+.unit.mine .flat .face{background:linear-gradient(180deg,#fff2d8,#fbe8c4)}
+.unit:hover .flat .face{background:linear-gradient(180deg,#fffdf7,#f6f1e6)}
+/* Pencere: açık renk PVC çerçeve, kayıt (orta dikme), denizlik, gökyüzü yansıması; durum rengi camda ton olarak */
+.win{width:18px;height:22px;border:2px solid #f4f4f2;outline:1px solid #9c968b;border-radius:1px;background:linear-gradient(165deg,#d7e7f7 0%,color-mix(in srgb,var(--glass,#2c3444) 70%,#9fc0e6) 38%,var(--glass,#2c3444) 70%,color-mix(in srgb,var(--glass,#2c3444) 70%,#000) 100%);box-shadow:0 3px 0 -1px #cfc8bb,0 4px 0 -1px #a39c90}
+.win::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#f4f4f2}
+.win b{background:linear-gradient(120deg,#ffffff66 0%,#ffffff00 40%)}
+.win.tall{height:30px;margin-bottom:-3px;box-shadow:none}
+.win.lit{background:linear-gradient(170deg,#fff3c9 0%,#ffcf73 55%,#f2a93b 100%);box-shadow:0 0 12px #ffb54780,0 3px 0 -1px #cfc8bb}
+/* Balkon: beton döşeme + cam korkuluk + metal küpeşte */
+.balcony-slab .face{background:#cfc8bb}.balcony-slab .face.t{background:#bdb5a7}.balcony-slab .face.bottom{background:#8d877c}
+.balcony .face{background:linear-gradient(180deg,#cfe1f0aa,#9fb6cc66);border-top:2px solid #7c8796;backface-visibility:visible}
+.balcony .face.f{background:linear-gradient(180deg,#d8e7f3b3,#a7bdd166);box-shadow:none}
+/* Zemin kat: granit kaplama, giriş kapısı, saçak */
+.plinth .face{background:linear-gradient(180deg,#7d7a76,#605d59)}.plinth .face.t{background:#8a8781}
+.entry .face{background:#3a3f48;display:flex;gap:2px;padding:2px;border:2px solid #9aa0a8}
+.entry .face i{flex:1;background:linear-gradient(160deg,#c9dbec,#6d859c 60%,#4d6175)}
+.canopy .face{background:#55606f}.canopy .face.t{background:#6b7584}.canopy .face.bottom{background:#2d333c}
+/* Çatı: parapet kaplaması, güneş paneli, klima */
+.roof .face{background:linear-gradient(180deg,#8c867c,#77726a)}.roof .face.t{background:#9b958b;background-image:linear-gradient(90deg,#00000010 1px,transparent 1px),linear-gradient(#00000010 1px,transparent 1px);background-size:12px 12px}
+.roof .face.l,.roof .face.r{background:#6f6a63}
+.roof-name{color:#3b3730;font-size:12px}
+.roof-room .face{background:#ece7dc}.roof-room .face.l,.roof-room .face.r{background:#d9d3c6}.roof-room .face.t{background:#8c867c}
+.solar .face{background:#1f3550;background-image:linear-gradient(90deg,#9fb6d040 1px,transparent 1px),linear-gradient(#9fb6d040 1px,transparent 1px);background-size:8px 6px;border:1px solid #c9d2dc}
+.ac .face{background:#e8e8e6;box-shadow:inset 0 0 0 1px #b9b9b5}.ac .face.f{background:radial-gradient(circle,#8d8d8a 0 30%,#e8e8e6 32%)}
+@media (prefers-reduced-motion:reduce){.tree-plane b{box-shadow:none}}
+/* Mesaj arama kutusu: simge ve metin aynı satırda */
+.messenger .messenger-search{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;height:40px;padding:0 12px;font-size:13.5px}
+.messenger .messenger-search input{flex:1;min-width:0;height:38px;border:0!important;padding:0!important;background:transparent!important;box-shadow:none!important;outline:0}
+.messenger .messenger-search input::placeholder{color:#8a86a3}
+/* Bina gündemi: destek düğmesi açıkça görünür */
+.board-item{grid-template-columns:1fr;gap:12px}
+.board-vote{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid #f0eef6;padding-top:12px}
+.board-count{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--ink-2,#4a4560)}.board-count b{font-family:var(--display);font-size:18px;color:var(--night)}
+.vote-btn{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 18px;border-radius:12px;border:1.5px solid var(--night);background:#fff;color:var(--night);font-weight:700;font-size:14px;cursor:pointer}
+.vote-btn:hover{background:#f1eff9}
+.vote-btn.on{background:var(--lamp);border-color:var(--lamp-deep,#e09a2b);color:var(--night)}
+.board-closed{display:inline-flex;gap:6px;align-items:center;color:#047857;font-weight:700;font-size:13.5px}
+.board-how{display:flex;gap:10px;align-items:flex-start;margin:0 24px 16px;padding:12px 14px;border-radius:12px;background:#fff6e2;color:var(--night)}.board-how p{margin:0;font-size:13.5px;line-height:1.5}
+@media(max-width:600px){.board-how{margin:0 16px 14px}.vote-btn{width:100%;justify-content:center}}
+.resident-header>div{min-width:0}.resident-header>div b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tower-stage{background:linear-gradient(180deg,#9fc0e6 0%,#c9dbef 38%,#e6ecef 55%,#d9e2d2 62%,#cbd7c1 100%)}

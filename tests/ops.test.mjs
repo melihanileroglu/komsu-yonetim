@@ -85,7 +85,6 @@ test('Planlı kesinti: yerleşkenin mahallesine göre bildirim ve sakin görün�
  const r=await(await call(admin,'outages','POST',{type:'Su',district:'Melikgazi',neighborhoods:'Bahçelievler',start,end,description:'Ana hat bakımı',source:'KASKİ'})).json();assert.ok(r.notified>=2);
  const a=await(await call(ali,'state')).json();assert.deepEqual(a.outages.map(o=>o.type),['Su']);assert.ok(a.notifications.some(n=>n.title==='Planlı su kesintisi'));
  assert.ok((await(await call(kapici,'state')).json()).notifications.some(n=>n.title==='Planlı su kesintisi'));
- assert.deepEqual(await(await call(ali,'duty-pharmacies?site='+site.id)).json(),{source:null,items:[]});
  assert.equal((await call(mgr,'outages/'+r.id,'DELETE')).status,403);
  assert.equal((await call(admin,'outages/'+r.id,'DELETE')).status,200);
 });

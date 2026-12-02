@@ -250,7 +250,6 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
     }
     audit('task/status', `#${cur!.id} ${cur!.title}: ${status}`); save(); return { ok: true };
   }
-  if (kind === 'duty-pharmacies') return { source: 'demo', items: [] };
   if (kind === 'outages') {
     if (!['admin', 'manager'].includes(u.role)) fail('Bu işlem yalnızca yönetim tarafından yapılabilir');
     d.records.outages = d.records.outages || [];

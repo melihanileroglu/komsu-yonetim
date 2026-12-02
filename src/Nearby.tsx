@@ -10,7 +10,10 @@ type Place = { id: string; kind: string; name: string; lat?: number; lng?: numbe
 type Site = { id: number; name: string; lat?: number | null; lng?: number | null; address?: string; district?: string; city?: string };
 export type Outage = { id: number; type: string; district: string; neighborhoods: string[]; start: number; end: number; description: string; source: string; createdBy?: number };
 const TYPE_ICON: Record<string, typeof Zap> = { Elektrik: Zap, Su: Droplets, Doğalgaz: Flame };
-const FILTERS = [['duty', 'Nöbetçi eczane', Cross], ['eczane', 'Eczaneler', Cross], ['saglik', 'Sağlık ocağı / ASM', Stethoscope], ['hastane', 'Hastaneler', Hospital]] as const;
+const FILTERS = [['eczane', 'Eczaneler', Cross], ['saglik', 'Sağlık ocağı / ASM', Stethoscope], ['hastane', 'Hastaneler', Hospital]] as const;
+/** Google Haritalar yol tarifi (ücretsiz bağlantı; telefonda Haritalar uygulamasında açılır). */
+export const googleDirections = (from: { lat: number; lng: number }, to: { lat: number; lng: number }) => `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lng}&destination=${to.lat},${to.lng}&travelmode=driving`;
+const EDEVLET = 'https://www.turkiye.gov.tr/saglik-titck-nobetci-eczane-sorgulama';
 const CACHE = 'komsu.nearby.';
 
 async function loadPlaces(site: Site): Promise<Place[]> {
@@ -61,17 +64,14 @@ export function NearbyPage({ sites = [], site: fixed, outages = [], canManage, r
   const located = (fixed ? [fixed] : sites).filter(x => x && x.lat != null && x.lng != null) as Site[];
   const [siteId, setSiteId] = useState<number | undefined>(located[0]?.id);
   const site = located.find(x => x.id === siteId) || located[0];
-  const [places, setPlaces] = useState<Place[] | null>(null); const [duty, setDuty] = useState<{ source: string | null; items: Place[] }>({ source: null, items: [] });
-  const [error, setError] = useState(''); const [filter, setFilter] = useState<string>('duty'); const [sel, setSel] = useState<string>(''); const [route, setRoute] = useState<Route | null>(null); const [routing, setRouting] = useState(''); const [form, setForm] = useState(false);
+  const [places, setPlaces] = useState<Place[] | null>(null);
+  const [error, setError] = useState(''); const [filter, setFilter] = useState<string>('eczane'); const [sel, setSel] = useState<string>(''); const [route, setRoute] = useState<Route | null>(null); const [routing, setRouting] = useState(''); const [form, setForm] = useState(false);
   useEffect(() => {
     if (!site) return; setPlaces(null); setError(''); setRoute(null); setSel('');
     loadPlaces(site).then(setPlaces).catch(e => { setError((e as Error).message); setPlaces([]); });
-    api('duty-pharmacies?site=' + site.id).then(setDuty).catch(() => setDuty({ source: null, items: [] }));
   }, [site?.id]);
   const origin = site ? { lat: Number(site.lat), lng: Number(site.lng) } : null;
-  // Nöbet verisi yoksa (sağlayıcı anahtarı tanımlı değil ya da demo) en yakın eczaneler gösterilir; demoda ikisi "örnek nöbetçi" işaretlenir.
-  const dutyList: Place[] = duty.items.length ? duty.items : duty.source === 'demo' ? (places || []).filter(p => p.kind === 'eczane').slice(0, 2).map(p => ({ ...p, duty: true, sample: true })) : [];
-  const list = useMemo(() => !places ? [] : filter === 'duty' ? dutyList : filter === 'saglik' ? places.filter(p => p.kind === 'asm' || p.kind === 'klinik') : places.filter(p => p.kind === filter), [places, filter, duty]);
+  const list = useMemo(() => !places ? [] : filter === 'saglik' ? places.filter(p => p.kind === 'asm' || p.kind === 'klinik') : places.filter(p => p.kind === filter), [places, filter]);
   const markers: Marker[] = [...(origin ? [{ id: 'home', lat: origin.lat, lng: origin.lng, label: site!.name, tone: 'info' }] : []), ...list.filter(p => p.lat != null).slice(0, 25).map(p => ({ id: p.id, lat: p.lat!, lng: p.lng!, label: p.name, tone: p.duty ? 'danger' : p.kind === 'hastane' ? 'warning' : 'success', badge: p.distance != null ? fmtDistance(p.distance) : undefined }))];
   const go = async (p: Place) => { if (!origin || p.lat == null) return; setSel(p.id); setRouting(p.id); try { setRoute(await loadRoute(origin, p)); } catch (e) { notify((e as Error).message); } finally { setRouting(''); } };
   const removeOutage = async (o: Outage) => { if (!confirm('Kesinti kaydı silinsin mi?')) return; try { await api('outages/' + o.id, 'DELETE'); await refresh?.(); } catch (e) { notify((e as Error).message); } };
@@ -85,21 +85,21 @@ export function NearbyPage({ sites = [], site: fixed, outages = [], canManage, r
       <div className="wa-filters nearby-filters" role="tablist">{FILTERS.map(([k, l]) => <button key={k} role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => { setFilter(k); setRoute(null); setSel(''); }}>{l}</button>)}</div>
       <div className="nearby-body">
         <div className="nearby-list">
-          {filter === 'duty' && <div className="nearby-note"><p>{duty.items.length ? `Bugünün nöbetçi eczaneleri (${duty.source}).` : duty.source === 'demo' ? 'Demo: nöbet bilgisi örnektir; en yakın iki eczane nöbetçi gibi gösteriliyor.' : 'Resmî nöbet listesi e-Devlet’te yayımlanıyor (Sağlık Bakanlığı / TİTCK). İl ve ilçeyi seçip bugünün ve yarının nöbetçilerini görebilirsiniz.'}</p><a className="secondary button edevlet" href="https://www.turkiye.gov.tr/saglik-titck-nobetci-eczane-sorgulama" target="_blank" rel="noreferrer"><ExternalLink size={14} />e-Devlet’te nöbetçi eczaneler</a></div>}
+          {filter === 'eczane' && <div className="nearby-note"><p>Bugün hangi eczanenin <b>nöbetçi</b> olduğu, il sağlık müdürlüğünün onayladığı resmî listede (e-Devlet) yayımlanır.</p><a className="secondary button edevlet" href={EDEVLET} target="_blank" rel="noreferrer"><ExternalLink size={14} />e-Devlet’te bugünün nöbetçi eczaneleri</a></div>}
           {!places && !error && <p className="form-note">Yakındaki yerler yükleniyor…</p>}
           {error && <p className="form-error">{error}</p>}
-          {places && !list.length && !(filter === 'duty' && !dutyList.length) && <p className="form-note">2,5 km içinde kayıtlı yer bulunamadı.</p>}
+          {places && !list.length && <p className="form-note">2,5 km içinde kayıtlı yer bulunamadı.</p>}
           {list.slice(0, 25).map(p => <article key={p.id} className={'place' + (sel === p.id ? ' on' : '')} onClick={() => setSel(p.id)}>
             <div><b>{p.name}{p.duty && <em className="duty">{p.sample ? 'Nöbetçi (örnek)' : 'Nöbetçi'}</em>}</b><small>{[p.address, p.hours].filter(Boolean).join(' · ') || ({ eczane: 'Eczane', hastane: 'Hastane', asm: 'Aile sağlığı merkezi', klinik: 'Sağlık kuruluşu', dis: 'Diş' } as Record<string, string>)[p.kind]}</small></div>
             <span className="place-dist">{p.distance != null ? fmtDistance(p.distance) : ''}</span>
-            <div className="place-actions">{p.lat != null && <button className="primary" disabled={routing === p.id} onClick={e => { e.stopPropagation(); go(p); }}><Navigation size={15} />{routing === p.id ? 'Rota çiziliyor…' : 'Rota göster'}</button>}{p.phone && <a className="secondary button" href={'tel:' + p.phone.replace(/[^\d+]/g, '')} onClick={e => e.stopPropagation()}><Phone size={15} />Ara</a>}</div>
+            <div className="place-actions">{p.lat != null && <button className="primary" disabled={routing === p.id} onClick={e => { e.stopPropagation(); go(p); }}><Navigation size={15} />{routing === p.id ? 'Rota çiziliyor…' : 'Rota göster'}</button>}{p.lat != null && origin && <a className="secondary button" href={googleDirections(origin, { lat: p.lat, lng: p.lng! })} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}><ExternalLink size={14} />Google Haritalar</a>}{p.phone && <a className="secondary button" href={'tel:' + p.phone.replace(/[^\d+]/g, '')} onClick={e => e.stopPropagation()}><Phone size={15} />Ara</a>}</div>
           </article>)}
         </div>
         <div className="nearby-mapbox"><MapView markers={markers} selected={sel} onSelect={id => { const p = list.find(x => x.id === id); if (p) go(p); }} route={route?.points} height={460}>
-          {route && <div className="route-card"><b>{route.to.name}</b><span><Car size={14} />{(route.meters / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} km · {mins(route.seconds)}</span><span><Footprints size={14} />Yürüyerek yaklaşık {mins(route.meters / 1.3)}</span><a href={`https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=${origin!.lat},${origin!.lng};${route.to.lat},${route.to.lng}`} target="_blank" rel="noreferrer"><ExternalLink size={13} />Yol tarifini aç</a><button className="icon" aria-label="Rotayı kapat" onClick={() => { setRoute(null); setSel(''); }}><X size={15} /></button></div>}
+          {route && <div className="route-card"><b>{route.to.name}</b><span><Car size={14} />{(route.meters / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} km · {mins(route.seconds)}</span><span><Footprints size={14} />Yürüyerek yaklaşık {mins(route.meters / 1.3)}</span><a href={googleDirections(origin!, { lat: route.to.lat!, lng: route.to.lng! })} target="_blank" rel="noreferrer"><ExternalLink size={13} />Google Haritalar’da yol tarifi</a><button className="icon" aria-label="Rotayı kapat" onClick={() => { setRoute(null); setSel(''); }}><X size={15} /></button></div>}
         </MapView></div>
       </div>
-      <p className="form-note nearby-foot">Rota OSRM ile araç yolu üzerinden çizilir; acil durumda 112'yi arayın.</p>
+      <p className="form-note nearby-foot">Yer bilgisi OpenStreetMap’ten, rota OSRM’den gelir; ikisi de ücretsizdir. “Google Haritalar” bağlantısı yol tarifini Google Haritalar’da açar. Acil durumda 112’yi arayın.</p>
     </section>
     {form && <OutageForm site={site} onClose={() => setForm(false)} onSaved={() => refresh?.()} notify={notify} />}
   </div>;
