@@ -67,16 +67,19 @@ export const taskNotice=t=>({title:(t.priority==='Acil'?'Acil görev: ':'Yeni g�
 export const managersOf=(code,users)=>users.filter(u=>u.role==='admin'||(u.role==='manager'&&String(u.buildings||'').split(',').includes(code)));
 export const residentsOf=(unit,users)=>users.filter(u=>u.role==='resident'&&u.unit===unit);
 
-/** İşlem kaydı filtresi: varsayılan son 7 gün. */
+/** İşlem kaydı filtresi: varsayılan son 7 gün. Kayıtlar hiçbir zaman silinmez; sayfa sayfa gösterilir. */
 export function auditFilter(rows,{from,to,user,q,action}={},now=Date.now()){
  const start=from?Date.parse(from+'T00:00:00'):now-7*864e5,end=to?Date.parse(to+'T23:59:59'):Infinity;
  const needle=String(q||'').toLocaleLowerCase('tr');
- return rows.filter(r=>r.at>=start&&r.at<=end&&(!user||Number(user)===r.user_id)&&(!action||r.action.startsWith(action))&&(!needle||`${r.action} ${r.detail} ${r.name||''}`.toLocaleLowerCase('tr').includes(needle))).sort((a,b)=>b.at-a.at).slice(0,500);
+ return rows.filter(r=>r.at>=start&&r.at<=end&&(!user||Number(user)===r.user_id)&&(!action||r.action.startsWith(action))&&(!needle||`${r.action} ${r.detail} ${r.name||''}`.toLocaleLowerCase('tr').includes(needle))).sort((a,b)=>b.at-a.at);
 }
+export const AUDIT_PAGE=25;
+/** Sayfalama: {rows, page, pages, count}. page 1'den başlar. */
+export function auditPage(rows,page=1,per=AUDIT_PAGE){const pages=Math.max(1,Math.ceil(rows.length/per));const p=Math.min(Math.max(1,Number(page)||1),pages);return {rows:rows.slice((p-1)*per,p*per),page:p,pages,count:rows.length};}
 /** İşlem kodlarını okunur Türkçeye çevirir. */
 const KIND_TR={requests:'talep',transactions:'muhasebe kaydı',units:'daire',buildings:'bina',sites:'yerleşke',announcements:'duyuru',staff:'personel',assets:'demirbaş',suppliers:'tedarikçi',users:'kullanıcı',tasks:'görev'};
 export function auditLabel(action){
  const [verb,kind]=action.split(' ');const k=KIND_TR[kind]||kind;
  if(verb==='POST')return `Yeni ${k}`;if(verb==='PATCH')return `${k[0]?.toLocaleUpperCase('tr')+k.slice(1)} düzenlendi`;if(verb==='DELETE')return `${k[0]?.toLocaleUpperCase('tr')+k.slice(1)} silindi`;
- return {login:'Giriş',logout:'Çıkış','units/import':'Excel ile daire yükleme',plan:'Paket değişikliği',dues:'Toplu aidat','task':'Görev','task/status':'Görev durumu','rating':'Haftalık puan','audit/purge':'Kayıt temizliği',password:'Şifre değişikliği'}[action]||action;
+ return {login:'Giriş',logout:'Çıkış','units/import':'Excel ile daire yükleme',plan:'Paket değişikliği',dues:'Toplu aidat','task':'Görev','task/status':'Görev durumu','rating':'Haftalık puan',password:'Şifre değişikliği'}[action]||action;
 }

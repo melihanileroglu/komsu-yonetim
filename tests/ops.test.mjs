@@ -67,8 +67,11 @@ test('İşlem kayıtları: yalnız genel yönetici, filtre ve temizlik',async()=
  assert.ok(r.rows.some(x=>x.action==='login'&&x.name==='Hasan Kapıcı'));assert.ok(r.rows.some(x=>x.action==='task'));
  const f=await(await call(admin,'audit?q=Lambayı')).json();assert.ok(f.rows.length>0&&f.rows.every(x=>/Lambayı/.test(x.detail)));
  assert.equal(auditLabel('DELETE requests'),'Talep silindi');
- assert.equal((await call(admin,'audit/purge','POST',{days:3})).status,400);
- assert.equal((await call(admin,'audit/purge','POST',{days:7})).status,200);
+ // Silme yok; sayfalama 25'er kayıt.
+ assert.equal((await call(admin,'audit/purge','POST',{days:7})).status,404);
+ assert.ok(r.rows.length<=25);assert.equal(r.page,1);assert.equal(r.pages,Math.max(1,Math.ceil(r.count/25)));
+ const {auditPage}=await import('../server/ops.mjs');const pg=auditPage(Array.from({length:130},(_,i)=>i),6);assert.deepEqual([pg.page,pg.pages,pg.rows.length,pg.rows[0]],[6,6,5,125]);
+ assert.equal(auditPage([1,2],9).page,1);
 });
 test('Planlı kesinti: yerleşkenin mahallesine göre bildirim ve sakin görünümü',async()=>{
  const {affects,validateOutage}=await import('../server/nearby.mjs');

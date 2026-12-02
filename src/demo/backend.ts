@@ -4,7 +4,7 @@
 import { parsePhoto, MAX_PHOTOS } from '../../server/media.mjs';
 import { PLANS, planById, quotaError } from '../../server/plans.mjs';
 import { validateOutage, activeOutages, affects, outageText } from '../../server/nearby.mjs';
-import { TASK_STATUSES, validateTask, taskNotice, managersOf, residentsOf, validateRating, ratingSummary, isoWeek, lastWeeks, auditFilter, auditLabel } from '../../server/ops.mjs';
+import { TASK_STATUSES, validateTask, taskNotice, managersOf, residentsOf, validateRating, ratingSummary, isoWeek, lastWeeks, auditFilter, auditPage, auditLabel } from '../../server/ops.mjs';
 import { buildState, contactsFor, MESSAGE_MAX, roomsFor, senderFor, context, buildingCodeOf, SITE_TYPES, SUPPLIER_CATEGORIES, LEGAL_OVERRIDES, today } from '../../server/core.mjs';
 import { normalizePolicy, INTEREST_PERIODS } from '../../server/ledger.mjs';
 import { buildDemo, demoUsers, DEMO_PASSWORD } from '../../scripts/demo-build.mjs';
@@ -263,10 +263,9 @@ export async function demoApi(url: string, method = 'GET', body: any = {}): Prom
   }
   if (kind === 'audit') {
     if (u.role !== 'admin') fail('Bu işlem yalnızca genel yönetici tarafından yapılabilir');
-    if (idText === 'purge') { const days = Number(body.days); if (![7, 30, 90, 365].includes(days)) fail('Geçerli bir süre seçin'); const before = (d.audit || []).length; d.audit = (d.audit || []).filter(a => a.at >= Date.now() - days * 864e5); const removed = before - d.audit.length; audit('audit/purge', `${days} günden eski ${removed} kayıt`); save(); return { ok: true, removed }; }
     const names = new Map(d.users.map(x => [x.id, x.name]));
     const rows = (d.audit || []).map(a => ({ ...a, name: names.get(a.user_id) || 'Silinmiş kullanıcı', label: auditLabel(a.action) }));
-    return { rows: auditFilter(rows, body || {}), total: rows.length, oldest: Math.min(...rows.map(r => r.at)) };
+    return { ...auditPage(auditFilter(rows, body || {}), body?.page), total: rows.length, oldest: Math.min(...rows.map(r => r.at)) };
   }
   if (u.role === 'staff') fail('Bu işlem için yönetici yetkisi gerekiyor');
   if (u.role === 'resident' && !(kind === 'requests' && method === 'POST')) fail('Bu işlem için yönetici yetkisi gerekiyor');

@@ -77,7 +77,7 @@ Her rolün üst çubuğunda bir zil var: yeni talep, görev, görev durumu, tale
 ## Çevre ve planlı kesintiler
 
 - Sakin ve yönetim, yerleşkenin konumuna göre 2,5 km içindeki eczaneleri, aile sağlığı merkezlerini, sağlık kuruluşlarını ve hastaneleri görür (OpenStreetMap / Overpass). **Rota göster** araç rotasını OSRM ile haritaya çizer; telefonla arama bağlantısı vardır.
-- Nöbetçi eczaneler: sunucuda `COLLECTAPI_KEY` tanımlıysa CollectAPI'den il/ilçe bazında (1 saat önbellek). Tanımlı değilse sistem bunu açıkça söyler; demo örnek veri gösterir.
+- Nöbetçi eczaneler: resmî liste e-Devlet'teki "TİTCK - Nöbetçi Eczane Sorgulama" hizmetinde yayımlanır; uygulama bu sayfaya bağlantı verir. Resmî kaynakların makine-okunur (API) bir servisi yoktur. Türk Eczacıları Birliği veya Kayseri Eczacı Odası ile veri paylaşımı anlaşması yapılırsa liste doğrudan uygulamada gösterilir. İsteğe bağlı olarak `COLLECTAPI_KEY` tanımlanırsa ücretli CollectAPI servisi kullanılır (1 saat önbellek).
 - Planlı kesintiler (elektrik, su, doğalgaz): yönetim dağıtım şirketinin duyurusunu ilçe + mahalle(ler) ve saatle girer; yerleşkenin adresindeki mahalleyle eşleşen binalardaki sakinlere, yöneticilere ve görevlilere bildirim gider. `OUTAGE_FEED_URL` (JSON) tanımlanırsa sunucu saatte bir otomatik çeker. KCETAŞ / KASKİ / Kayserigaz için resmî bir makine-okunur kaynak bulunduğunda bu adrese uyarlanır.
 
 ## Haftalık değerlendirme
@@ -86,7 +86,7 @@ Sakinler her hafta temizlik, güvenlik, sessizlik, bakım ve yönetim iletişimi
 
 ## İşlem kayıtları
 
-Genel yönetici "İşlem kayıtları" sayfasında girişleri, eklemeleri, düzenlemeleri, silmeleri, görev ve puan işlemlerini görür. Varsayılan son 7 gündür; tarih, kişi, işlem türü ve metinle filtrelenir. 7/30/90/365 günden eski kayıtlar tek tuşla temizlenir.
+Genel yönetici "İşlem kayıtları" sayfasında girişleri, eklemeleri, düzenlemeleri, silmeleri, görev ve puan işlemlerini görür. Varsayılan son 7 gündür; tarih, kişi, işlem türü ve metinle filtrelenir. Kayıtlar silinmez; liste 25'er satırlık sayfalarla (1 / 6 gibi) gösterilir.
 
 ## Doğrulama
 

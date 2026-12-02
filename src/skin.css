@@ -681,3 +681,9 @@ a.button{display:inline-flex;align-items:center;gap:6px;text-decoration:none}
 .rate-line text{font-size:11px;fill:#8a86a3}.rate-line text.wk{fill:#8a86a3}
 .rate-line path{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
 .rate-tip{position:absolute;top:0;transform:translateX(-50%);background:var(--night);color:#fff;border-radius:8px;padding:6px 9px;display:grid;font-size:12px;pointer-events:none;white-space:nowrap}.rate-tip b{font-size:14px}.rate-tip small{opacity:.8}
+.audit-list{max-height:none;overflow:visible}
+.audit-day{position:static}
+.pager{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:16px;padding-top:14px;border-top:1px solid #f0eef6}
+.pager span{min-width:72px;text-align:center;font-size:14px;color:var(--ink-3);font-variant-numeric:tabular-nums}.pager span b{color:var(--night)}
+.pager .icon{width:36px;height:36px;border:1px solid var(--line);border-radius:10px;background:#fff}.pager .icon:disabled{opacity:.35;cursor:default}
+.nearby-note p{margin:0 0 8px}.nearby-note .edevlet{height:32px;font-size:12.5px;padding:0 10px;background:#fff}

@@ -4,7 +4,7 @@ import { today, buildingCodeOf, SITE_TYPES, SUPPLIER_CATEGORIES, LEGAL_OVERRIDES
 import { parsePhoto, MAX_PHOTOS } from './media.mjs';
 import { PLANS, planById, quotaError } from './plans.mjs';
 import { validateOutage, activeOutages, affects, outageText, parseDuty } from './nearby.mjs';
-import { TASK_STATUSES, validateTask, taskNotice, managersOf, residentsOf, validateRating, ratingSummary, isoWeek, auditFilter, auditLabel } from './ops.mjs';
+import { TASK_STATUSES, validateTask, taskNotice, managersOf, residentsOf, validateRating, ratingSummary, isoWeek, auditFilter, auditPage, auditLabel } from './ops.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import { normalizePhone, formatPhone, maskPhone, validateImport, importedUnit, otpCode, otpMessage, OTP_TTL_MS, OTP_MAX_ATTEMPTS } from './people.mjs';
 import { smsMode, sendSms } from './sms.mjs';
@@ -319,13 +319,9 @@ export const server=http.createServer(async(req,res)=>{try{
  if(user.role!=='admin')return adminOnly();
  const names=new Map(allUsers().map(u=>[u.id,u.name]));const q=Object.fromEntries(url.searchParams);
  const start=q.from?Date.parse(q.from+'T00:00:00'):Date.now()-7*864e5;
- const rows=db.prepare('SELECT id,at,user_id,ip,action,detail FROM audit WHERE at>=? ORDER BY id DESC LIMIT 5000').all(start).map(r=>({...r,name:names.get(r.user_id)||'Silinmiş kullanıcı',label:auditLabel(r.action)}));
+ const rows=db.prepare('SELECT id,at,user_id,ip,action,detail FROM audit WHERE at>=? ORDER BY id DESC').all(start).map(r=>({...r,name:names.get(r.user_id)||'Silinmiş kullanıcı',label:auditLabel(r.action)}));
  const total=db.prepare('SELECT COUNT(*) n, MIN(at) oldest FROM audit').get();
- return json(res,200,{rows:auditFilter(rows,q),total:total.n,oldest:total.oldest});
- }
- if(url.pathname==='/api/audit/purge'&&req.method==='POST'){
- if(user.role!=='admin')return adminOnly();const b=await body(req);const days=Number(b.days);if(![7,30,90,365].includes(days))return json(res,400,{error:'Geçerli bir süre seçin'});
- const n=db.prepare('DELETE FROM audit WHERE at<?').run(Date.now()-days*864e5).changes;audit('audit/purge',`${days} günden eski ${n} kayıt`);return json(res,200,{ok:true,removed:n});
+ return json(res,200,{...auditPage(auditFilter(rows,q),q.page),total:total.n,oldest:total.oldest});
  }
  // Planlı kesintiler: yönetim resmî duyurudan ekler; etkilenen binalara bildirim gider.
  const outMatch=url.pathname.match(/^\/api\/outages(?:\/(\d+))?$/);

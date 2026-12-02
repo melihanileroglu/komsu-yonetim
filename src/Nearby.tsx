@@ -85,7 +85,7 @@ export function NearbyPage({ sites = [], site: fixed, outages = [], canManage, r
       <div className="wa-filters nearby-filters" role="tablist">{FILTERS.map(([k, l]) => <button key={k} role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => { setFilter(k); setRoute(null); setSel(''); }}>{l}</button>)}</div>
       <div className="nearby-body">
         <div className="nearby-list">
-          {filter === 'duty' && <p className="nearby-note">{duty.items.length ? `Bugünün nöbetçi eczaneleri (${duty.source}).` : duty.source === 'demo' ? 'Demo: nöbet bilgisi örnektir; en yakın iki eczane nöbetçi gibi gösteriliyor.' : 'Nöbetçi eczane listesi için sunucuda nöbet verisi sağlayıcısı tanımlanmalı (README). Şimdilik en yakın eczaneler için “Eczaneler”e bakın.'}</p>}
+          {filter === 'duty' && <div className="nearby-note"><p>{duty.items.length ? `Bugünün nöbetçi eczaneleri (${duty.source}).` : duty.source === 'demo' ? 'Demo: nöbet bilgisi örnektir; en yakın iki eczane nöbetçi gibi gösteriliyor.' : 'Resmî nöbet listesi e-Devlet’te yayımlanıyor (Sağlık Bakanlığı / TİTCK). İl ve ilçeyi seçip bugünün ve yarının nöbetçilerini görebilirsiniz.'}</p><a className="secondary button edevlet" href="https://www.turkiye.gov.tr/saglik-titck-nobetci-eczane-sorgulama" target="_blank" rel="noreferrer"><ExternalLink size={14} />e-Devlet’te nöbetçi eczaneler</a></div>}
           {!places && !error && <p className="form-note">Yakındaki yerler yükleniyor…</p>}
           {error && <p className="form-error">{error}</p>}
           {places && !list.length && !(filter === 'duty' && !dutyList.length) && <p className="form-note">2,5 km içinde kayıtlı yer bulunamadı.</p>}
